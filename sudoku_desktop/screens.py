@@ -68,6 +68,16 @@ class Screen:
     def back_button(self, x0, cmd):
         self.p.button(x0, 28, 96, 42, "← 首頁", cmd, size=14.5)
 
+    def keycap(self, x, y, label, tags="ui", anchor="w"):
+        """鍵盤快捷鍵的小鍵帽（例如 1、Enter、Tab），回傳寬度。y 是垂直中心。"""
+        p, t = self.p, self.t
+        w = max(20, p.measure(label, 11, "bold", "num") + 12)
+        if anchor == "e":
+            x -= w
+        p.rrect(x, y - 10, x + w, y + 10, 6, t["peer"], t["edge"], 1, tags=tags)
+        p.text(x + w / 2, y, label, 11, t["muted"], "bold", family="num", anchor="center", tags=tags)
+        return w
+
 
 # ====================================================================== 首頁
 class HomeScreen(Screen):
@@ -113,7 +123,9 @@ class HomeScreen(Screen):
         lx = x0 + 28 + p.measure(day, 76, family="num") + 22
         p.text(lx, y1 + 30, f"{today.month} 月・星期{WEEK[today.weekday()]}", 14, t["muted"])
         p.text(lx, y1 + 52, "每日挑戰", 26, weight="bold")
-        p.chip(lx + p.measure("每日挑戰", 26, "bold") + 12, y1 + 60, DIFFS[diff]["label"])
+        cw_ = p.chip(lx + p.measure("每日挑戰", 26, "bold") + 12, y1 + 60, DIFFS[diff]["label"])
+        if not (a.games.get("daily") and a.games["daily"].date == key and a.games["daily"].done):
+            self.keycap(lx + p.measure("每日挑戰", 26, "bold") + 12 + cw_ + 8, y1 + 72, "Enter")
 
         g = a.games.get("daily")
         g = g if g and g.date == key else None
@@ -137,6 +149,7 @@ class HomeScreen(Screen):
         p.text(cx0 + 24, y1 + 22, "繼續上一局", 17, weight="bold")
         n = a.games.get("normal")
         if n and not n.done:
+            self.keycap(x0 + CW - 24, y1 + 33, "C", anchor="e")
             w = p.chip(cx0 + 24, y1 + 62, DIFFS[n.diff]["label"])
             p.text(cx0 + 24 + w + 12, y1 + 74, f"已填 {n.filled()}/81・{fmt_time(n.elapsed)}・錯誤 {n.mistakes}",
                    13.5, t["muted"], anchor="w")
@@ -155,14 +168,14 @@ class HomeScreen(Screen):
                12.5, t["muted"], anchor="ne")
         cw4 = (CW - 48) / 4
         for k, d in enumerate(DIFF_KEYS):
-            self.diff_card(x0 + k * (cw4 + 16), y2 + 30, cw4, 172, d)
+            self.diff_card(x0 + k * (cw4 + 16), y2 + 30, cw4, 172, d, str(k + 1))
 
         # ---- 紀錄入口與背景主題
         y3 = y2 + 30 + 172 + 22
         c = a.records.career()
         third = (CW - 32) / 3
         self.entry_card(x0, y3, third, "遊玩紀錄", f"共 {c['total']} 筆，可依難度、結果、類型篩選",
-                        lambda: a.show("records", tab="history"))
+                        lambda: a.show("records", tab="history"), "R")
         self.entry_card(x0 + third + 16, y3, third, "生涯總覽",
                         f"完成 {c['wins']} 局・零錯誤 {c['zero']} 次・最長連續 {c['longest']} 天",
                         lambda: a.show("records", tab="career"))
@@ -173,13 +186,15 @@ class HomeScreen(Screen):
         elif isinstance(self.overlay, tuple):
             self.render_confirm(self.overlay[1])
 
-    def diff_card(self, x, y, w, h, d):
+    def diff_card(self, x, y, w, h, d, hotkey=""):
         p, t = self.p, self.t
         best = self.app.records.best_time(d)
 
         def content(tag, x, y, w, h, color):
             tg = ("ui", tag)
             p.text(x + 20, y + 16, DIFFS[d]["label"], 24, weight="bold", tags=tg)
+            if hotkey:
+                self.keycap(x + w - 18, y + 32, hotkey, tags=tg, anchor="e")
             self.level_bars(x + 20, y + 58, d, tags=tg)
             p.text(x + 20, y + 76, DIFFS[d]["rule"], 13, t["muted"], width=w - 40, tags=tg)
             lo, hi = HOLES[d]
@@ -188,12 +203,14 @@ class HomeScreen(Screen):
 
         p.button(x, y, w, h, cmd=lambda: self.app.request_new(d), kind="card", r=20, content=content)
 
-    def entry_card(self, x, y, w, title, desc, cmd):
+    def entry_card(self, x, y, w, title, desc, cmd, hotkey=""):
         p, t = self.p, self.t
 
         def content(tag, x, y, w, h, color):
             tg = ("ui", tag)
             p.text(x + 24, y + 18, title, 18, weight="bold", tags=tg)
+            if hotkey:
+                self.keycap(x + 24 + p.measure(title, 18, "bold") + 10, y + 30, hotkey, tags=tg)
             p.text(x + 24, y + 50, desc, 13, t["muted"], width=w - 70, tags=tg)
             p.text(x + w - 24, y + 30, "→", 20, t["accent"], anchor="e", tags=tg)
 
@@ -206,6 +223,7 @@ class HomeScreen(Screen):
             tg = ("ui", tag)
             p.text(x + 24, y + 18, "🎨", 17, t["accent"], family="sym", tags=tg)
             p.text(x + 52, y + 18, "背景主題", 18, weight="bold", tags=tg)
+            self.keycap(x + 52 + p.measure("背景主題", 18, "bold") + 10, y + 30, "T", tags=tg)
             p.text(x + 24, y + 52, f"目前：{t['name']}", 13, t["muted"], tags=tg)
             dx = x + w - 24 - 6 * 22
             for k, th in enumerate(THEMES):
@@ -232,7 +250,8 @@ class HomeScreen(Screen):
         p.card(x, y, x + cw, y + chh, 26)
         p.text(x + 32, y + 28, "🎨", 20, t["accent"], family="sym")
         p.text(x + 66, y + 26, "背景主題", 24, weight="bold")
-        p.text(x + 32, y + 72, "點一下就會套用，下次開啟也會記住。深色主題的九宮格線會加亮。", 14, t["muted"])
+        p.text(x + 32, y + 72, "點一下就會套用，下次開啟也會記住。鍵盤：1–6 或方向鍵選擇，Enter／Esc 關閉。",
+               14, t["muted"], width=cw - 64)
         sw, sh = (cw - 64 - 32) / 3, 150
         for k, th in enumerate(THEMES):
             sx, sy = x + 32 + k % 3 * (sw + 16), y + 108 + k // 3 * (sh + 18)
@@ -240,6 +259,7 @@ class HomeScreen(Screen):
                      selected=th["id"] == t["id"],
                      content=lambda tag, bx, by, bw, bh, c, th=th: self.swatch(tag, bx, by, bw, bh, th))
         p.button(x + cw - 32 - 110, y + chh - 66, 110, 44, "完成", lambda: self.set_overlay(None), "primary", weight="bold", under=t["surface"])
+        p.text(x + 32, y + chh - 44, "深色主題（夜墨、石墨）的九宮格線與高亮會加亮。", 12.5, t["muted"], anchor="w")
 
     def swatch(self, tag, x, y, w, h, th):
         p = self.p
@@ -279,10 +299,47 @@ class HomeScreen(Screen):
                14, t["muted"], width=cw - 56)
         p.button(x + cw - 28 - 120, y + chh - 66, 120, 44, "開新局", lambda: a.start_normal(diff), "primary", weight="bold", under=t["surface"])
         p.button(x + cw - 28 - 120 - 12 - 96, y + chh - 66, 96, 44, "取消", lambda: self.set_overlay(None), under=t["surface"])
+        p.text(x + 28, y + chh - 44, "Enter 開新局・Esc 取消", 12, t["muted"], anchor="w")
 
     def on_key(self, e):
-        if e.keysym == "Escape" and self.overlay:
-            self.set_overlay(None)
+        """首頁鍵盤：1–4 選難度、Enter 每日挑戰、C 繼續上一局、R 紀錄、T 背景主題。"""
+        a, ks = self.app, e.keysym
+        if e.state & 0x4:  # Ctrl 組合鍵不處理
+            return
+        enter = ks in ("Return", "KP_Enter")
+        if self.overlay == "theme":
+            ids = [th["id"] for th in THEMES]
+            cur = ids.index(self.t["id"]) if self.t["id"] in ids else 0
+            step = {"Left": -1, "Right": 1, "Up": -3, "Down": 3}.get(ks)
+            if ks == "Escape" or enter:
+                self.set_overlay(None)
+            elif step:
+                a.set_theme(ids[(cur + step) % len(ids)])
+            elif len(ks) == 1 and ks in "123456"[:len(ids)]:
+                a.set_theme(ids[int(ks) - 1])
+            return
+        if isinstance(self.overlay, tuple):  # 開新局確認
+            if enter:
+                a.start_normal(self.overlay[1])
+            elif ks == "Escape":
+                self.set_overlay(None)
+            return
+        if len(ks) == 1 and ks in "1234":
+            a.request_new(DIFF_KEYS[int(ks) - 1])
+        elif ks.startswith("KP_") and ks[3:] in ("1", "2", "3", "4"):
+            a.request_new(DIFF_KEYS[int(ks[3:]) - 1])
+        elif enter:
+            d = a.games.get("daily")
+            if not (d and d.date == today_key() and d.done):
+                a.start_daily()
+        elif ks in ("c", "C"):
+            n = a.games.get("normal")
+            if n and not n.done:
+                a.resume_normal()
+        elif ks in ("t", "T"):
+            self.set_overlay("theme")
+        elif ks in ("r", "R"):
+            a.show("records")
 
 
 # ====================================================================== 遊戲
@@ -936,6 +993,8 @@ class RecordsScreen(Screen):
         self.back_button(x0, lambda: a.show("home"))
         p.text(x0 + 112, 49, "紀錄", 24, weight="bold", anchor="w")
         sx = x0 + CW - 252
+        self.keycap(sx - 12 - p.measure("切換", 12.5), 49, "Tab", anchor="e")
+        p.text(sx - 10, 49, "切換", 12.5, t["muted"], anchor="e")
         p.rrect(sx, 26, sx + 252, 72, 23, t["peer"], t["edge"])
         for k, (tab, lab) in enumerate((("history", "遊玩紀錄"), ("career", "生涯總覽"))):
             on = self.tab == tab
@@ -1044,12 +1103,22 @@ class RecordsScreen(Screen):
             self.app.redraw()
 
     def on_key(self, e):
-        if e.keysym == "Escape":
+        """紀錄頁鍵盤：Tab／←→ 切換分頁、↑↓ PageUp/PageDown 捲動、Home/End 到頂／底、Esc 回首頁。"""
+        ks = e.keysym
+        if ks == "Escape":
             self.app.show("home")
-        elif e.keysym in ("Down", "Next"):
+        elif ks in ("Tab", "ISO_Left_Tab", "Left", "Right"):
+            self.set_tab("career" if self.tab == "history" else "history")
+            return "break"
+        elif ks in ("Down", "Next"):
             self.on_wheel(-1)
-        elif e.keysym in ("Up", "Prior"):
+        elif ks in ("Up", "Prior"):
             self.on_wheel(1)
+        elif ks in ("Home", "End") and self.tab == "history":
+            new = 0 if ks == "Home" else max(0, getattr(self, "total_rows", 0) - getattr(self, "visible", 1))
+            if new != self.offset:
+                self.offset = new
+                self.app.redraw()
 
     # ---- 生涯總覽
     def render_career(self, x0, CW, W, H):
