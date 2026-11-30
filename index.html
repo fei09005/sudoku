@@ -1,3 +1,6 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>數獨</title>
@@ -87,6 +90,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
+  margin: 0;
   background: var(--paper);
   background-image: var(--pattern);
   background-attachment: fixed;
@@ -404,7 +408,8 @@ td.num, th.num { text-align: right; }
   .diff-card:hover { transform: none; }
 }
 </style>
-
+</head>
+<body>
 <div class="app">
   <header class="top">
     <a class="brand" href="#home" aria-label="回首頁">
@@ -1758,3 +1763,5 @@ const BANK = {
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();
 </script>
+</body>
+</html>

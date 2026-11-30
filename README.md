@@ -3,7 +3,7 @@
 用人類解題技巧分級的數獨遊戲，有兩個版本：
 
 - **桌面版**（`sudoku_desktop/`）：Python + tkinter，現代扁平風格，可打包成 Windows 執行檔。
-- **網頁版**（`index.html`）：單一 HTML 檔，用瀏覽器直接開啟。
+- **網頁版**（`index.html`）：單一 HTML 檔。**線上玩：https://fei09005.github.io/sudoku/**
 
 ![首頁](docs/home.png)
 
@@ -19,7 +19,7 @@ cd sudoku_desktop
 python main.py
 ```
 
-**網頁版**：用瀏覽器開啟 `index.html`。
+**網頁版**：直接開 https://fei09005.github.io/sudoku/ ，或用瀏覽器開啟本機的 `index.html`。手機也能玩。
 
 ## 功能
 
