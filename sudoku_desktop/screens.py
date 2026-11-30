@@ -289,8 +289,12 @@ class HomeScreen(Screen):
 CELLS = ("ui", "cells")  # 盤面格子層：只換選取格時單獨重畫
 SHIFT_DIGITS = {"exclam": 1, "at": 2, "numbersign": 3, "dollar": 4, "percent": 5,
                 "asciicircum": 6, "ampersand": 7, "asterisk": 8, "parenleft": 9}
-KEY_HELP = "鍵盤：Shift+數字 寫筆記・Tab 下一個空格・0／Del 清除・N 筆記・Ctrl+Z 上一步・Esc 暫停"
-MOUSE_HELP = "滑鼠：右鍵（或 Shift+點）格子＝切換筆記；右鍵點數字鍵＝寫成筆記"
+HELP_LINES = (  # 遊戲畫面右下角的簡短操作說明
+    "Shift+數字 寫筆記・Tab 下一個空格・0 清除",
+    "N 筆記模式・Ctrl+Z 上一步・Esc 暫停",
+    "右鍵或 Shift+點格子：切換筆記模式",
+    "右鍵點數字鍵：寫成筆記（不切換模式）",
+)
 
 
 def key_digit(e):
@@ -325,6 +329,10 @@ class GameScreen(Screen):
         super().__init__(app)
         self.geo = None
         self.pad_geo = None
+        self.pad_sig = None
+        self.cell_items = None
+        self.note_items = {}
+        self.cells_sel_val = 0
         self.hover = -1
         cv = app.cv
         k = app.k
@@ -343,6 +351,7 @@ class GameScreen(Screen):
         self.win_info = None
         self.geo = None
         self.pad_geo = None
+        self.cell_items = None
         self.hover = -1
 
     def render(self):
@@ -429,7 +438,7 @@ class GameScreen(Screen):
         info = analysis(g)
         limit = self.app.size[1] - 12
         blocks = [(f"本題：挖空 {info['holes']} 格・中階技巧 {info['mid']} 次・高級技巧 {info['adv']} 次", t["ink"], 8),
-                  (KEY_HELP, t["muted"], 3), (MOUSE_HELP, t["muted"], 8),
+                  *[(line, t["muted"], 2 if n < 3 else 8) for n, line in enumerate(HELP_LINES)],
                   (f"{DIFFS[g.diff]['label']}的分級依據：{DIFFS[g.diff]['rule']}", t["muted"], 0)]
         for text, col, after in blocks:
             item = p.text(px, y, text, 12 if col == t["muted"] else 12.5, col, width=PW)
@@ -439,10 +448,18 @@ class GameScreen(Screen):
                 break
             y = bottom + after
 
+    def pad_state(self):
+        """數字鍵外觀取決於這些狀態；沒變就不用重畫。"""
+        g = self.app.game
+        sel = g.selected
+        return (g.playable, g.notes_mode, sel >= 0 and g.is_given(sel), sel >= 0 and g.is_wrong(sel),
+                g.values[sel] if sel >= 0 else 0, g.notes[sel] if sel >= 0 else 0, tuple(g.digit_counts()))
+
     def draw_pad(self):
         """數字鍵與下方的狀態提示（圖層 "pad"，換選取格時單獨重畫）。"""
         a, p, t, g = self.app, self.p, self.t, self.app.game
         px, y, nw, nh, PW = self.pad_geo
+        self.pad_sig = self.pad_state()
         counts = g.digit_counts()
         sel = g.selected
         cell_val = g.values[sel] if sel >= 0 else 0
@@ -507,6 +524,7 @@ class GameScreen(Screen):
         B = (S - 2 * pad - 2 * gp) / 3
         C = B / 3
         self.geo = (x0 + pad, y0 + pad, B, C, gp)
+        self.cell_items = None  # 暫停時不畫格子，局部更新要退回整個重畫
         grid_w = 1.6 if t["dark"] else 1.2
         for b in range(9):
             bx, by = x0 + pad + b % 3 * (B + gp), y0 + pad + b // 3 * (B + gp)
@@ -520,52 +538,127 @@ class GameScreen(Screen):
         if not g.paused:
             self.draw_cells()
 
+    def cell_style(self, i, sel, sel_val, hinted):
+        """格子的高亮層次（由強到弱）：
+        選取格（標記色＋主色外框）＞填錯（淡紅）＞相同數字＞提示格（淡綠）＞同行／列／宮（淡底）。
+        回傳 (底色或 None, 是否選取格, 數字顏色或 None)。"""
+        t, g = self.t, self.app.game
+        v = g.values[i]
+        wrong = g.is_wrong(i)
+        if i == sel:
+            fill = t["mark"]
+        elif wrong:
+            fill = t["error_soft"]
+        elif sel_val and v == sel_val:
+            fill = t["same"]
+        elif i in hinted:
+            fill = t["hint_soft"]
+        elif sel >= 0 and g.is_peer(i, sel):
+            fill = t["peer"]
+        else:
+            fill = None
+        col = None
+        if v:
+            col = t["error"] if wrong else t["hint"] if i in hinted else t["ink"] if g.is_given(i) else t["accent"]
+            if i == sel and col == t["accent"]:
+                col = t.get("sel_ink", col)  # 選取格上自己填的數字：用對比更高的顏色
+        return fill, i == sel, col
+
+    def make_cell_rect(self, i, fill, is_sel):
+        x, y, C = self.cell_rect(i)
+        item = self.p.rrect(x + 3.5, y + 3.5, x + C - 3.5, y + C - 3.5, min(12, C * 0.24), fill,
+                            self.t["accent"] if is_sel else "", 2 if is_sel else 1, tags=CELLS)
+        if self.app.cv.find_withtag("celltext"):
+            self.app.cv.tag_lower(item, "celltext")  # 高亮底色要在數字下面
+        return item
+
+    def note_font(self, hit):
+        return self.p.font(self.geo[3] * 0.22, "bold" if hit else "normal", "num")
+
+    def draw_hits(self, sel_val):
+        """筆記裡和選取格相同的數字：小圓底＋粗體主色。"""
+        p, t, cv = self.p, self.t, self.app.cv
+        cv.delete("notehit")
+        if not sel_val:
+            return
+        for i, notes in self.note_items.items():
+            if sel_val in notes:
+                x, y, C = self.cell_rect(i)
+                q = C / 3
+                nx = x + ((sel_val - 1) % 3 + 0.5) * q
+                ny = y + ((sel_val - 1) // 3 + 0.5) * q
+                rr = q * 0.42
+                o = p.oval(nx - rr, ny - rr, nx + rr, ny + rr, t["same"], tags=("ui", "cells", "notehit"))
+                cv.tag_lower(o, notes[sel_val])
+
     def draw_cells(self):
-        """格子的高亮、數字、筆記。層次（由強到弱）：
-        選取格（標記色＋主色外框）＞填錯（淡紅）＞相同數字（同色）＞提示格（淡綠）＞同行／列／宮（淡底）。"""
+        """畫全部格子，並記下每格的物件；之後換選取格只改顏色（見 update_cells）。"""
         p, t, g = self.p, self.t, self.app.game
         C = self.geo[3]
         sel = g.selected
         sel_val = g.values[sel] if sel >= 0 else 0
         hinted = set(g.hinted)
-        rad = min(12, C * 0.24)
+        rects, texts = {}, {}
+        self.note_items = {}
+        styles = [self.cell_style(i, sel, sel_val, hinted) for i in range(81)]
+        for i, (fill, is_sel, _) in enumerate(styles):  # 先畫全部底色，再畫數字
+            rects[i] = (self.make_cell_rect(i, fill, is_sel) if fill else None, fill, is_sel)
         for i in range(81):
             x, y, _ = self.cell_rect(i)
             v = g.values[i]
-            wrong = g.is_wrong(i)
-            if i == sel:
-                fill = t["mark"]
-            elif wrong:
-                fill = t["error_soft"]
-            elif sel_val and v == sel_val:
-                fill = t["same"]
-            elif i in hinted:
-                fill = t["hint_soft"]
-            elif sel >= 0 and g.is_peer(i, sel):
-                fill = t["peer"]
-            else:
-                fill = None
-            if fill:
-                p.rrect(x + 3.5, y + 3.5, x + C - 3.5, y + C - 3.5, rad, fill,
-                        t["accent"] if i == sel else "", 2 if i == sel else 1, tags=CELLS)
+            col = styles[i][2]
             if v:
-                col = t["error"] if wrong else t["hint"] if i in hinted else t["ink"] if g.is_given(i) else t["accent"]
-                if i == sel and col == t["accent"]:
-                    col = t.get("sel_ink", col)  # 選取格上自己填的數字：用對比更高的顏色
-                p.text(x + C / 2, y + C / 2 + 1, str(v), C * 0.5, col, "bold" if g.is_given(i) else "normal",
-                       family="num", anchor="center", tags=CELLS)
+                texts[i] = (p.text(x + C / 2, y + C / 2 + 1, str(v), C * 0.5, col,
+                                   "bold" if g.is_given(i) else "normal", family="num", anchor="center",
+                                   tags=("ui", "cells", "celltext")), col)
             elif g.notes[i]:
                 q = C / 3
+                notes = {}
                 for d in range(1, 10):
                     if g.notes[i] >> d & 1:
                         nx = x + ((d - 1) % 3 + 0.5) * q
                         ny = y + ((d - 1) // 3 + 0.5) * q
                         hit = d == sel_val
-                        if hit:  # 筆記裡的相同數字：小圓底＋粗體主色
-                            rr = q * 0.42
-                            p.oval(nx - rr, ny - rr, nx + rr, ny + rr, t["same"], tags=CELLS)
-                        p.text(nx, ny, str(d), C * 0.22, t["accent"] if hit else t["muted"],
-                               "bold" if hit else "normal", family="num", anchor="center", tags=CELLS)
+                        notes[d] = p.text(nx, ny, str(d), C * 0.22, t["accent"] if hit else t["muted"],
+                                          "bold" if hit else "normal", family="num", anchor="center",
+                                          tags=("ui", "cells", "celltext"))
+                self.note_items[i] = notes
+        self.cell_items = {"rects": rects, "texts": texts}
+        self.cells_sel_val = sel_val
+        self.draw_hits(sel_val)
+
+    def update_cells(self):
+        """選取格改變時：只改有變的高亮底色與數字顏色，不重建整個盤面。"""
+        t, g, cv, k = self.t, self.app.game, self.app.cv, self.p.k
+        sel = g.selected
+        sel_val = g.values[sel] if sel >= 0 else 0
+        hinted = set(g.hinted)
+        rects, texts = self.cell_items["rects"], self.cell_items["texts"]
+        for i in range(81):
+            fill, is_sel, col = self.cell_style(i, sel, sel_val, hinted)
+            item, old_fill, old_sel = rects[i]
+            if (fill, is_sel) != (old_fill, old_sel):
+                if item and fill:
+                    cv.itemconfigure(item, fill=fill, outline=t["accent"] if is_sel else "",
+                                     width=2 * k if is_sel else 0)
+                elif item:
+                    cv.delete(item)
+                    item = None
+                else:
+                    item = self.make_cell_rect(i, fill, is_sel)
+                rects[i] = (item, fill, is_sel)
+            if i in texts and texts[i][1] != col:
+                cv.itemconfigure(texts[i][0], fill=col)
+                texts[i] = (texts[i][0], col)
+        old = self.cells_sel_val
+        if old != sel_val:
+            for notes in self.note_items.values():
+                if old in notes:
+                    cv.itemconfigure(notes[old], fill=t["muted"], font=self.note_font(False))
+                if sel_val in notes:
+                    cv.itemconfigure(notes[sel_val], fill=t["accent"], font=self.note_font(True))
+            self.cells_sel_val = sel_val
+            self.draw_hits(sel_val)
 
     def draw_hover(self):
         """游標停在格子上：細外框提示（只畫外框，不蓋住數字）。"""
@@ -580,16 +673,17 @@ class GameScreen(Screen):
                      mix(self.t["accent"], self.t["surface"], 0.45), 1.5, tags=("ui", "hover"))
 
     def refresh_selection(self):
-        """只換選取格時：刪掉並重畫格子層、數字鍵層，不整個重畫（方向鍵連按更順）。"""
-        cv = self.app.cv
-        if not self.geo or not self.pad_geo or self.app.game.paused:
+        """只換選取格時的局部更新（方向鍵連按更順）：
+        盤面只改顏色；數字鍵狀態沒變就完全不動，有變才重畫數字鍵層。"""
+        g = self.app.game
+        if not self.geo or not self.pad_geo or g.paused or not self.cell_items:
             self.app.redraw()
             return
-        cv.delete("cells")
-        cv.delete("pad")
-        self.p.prune()
-        self.draw_cells()
-        self.draw_pad()
+        self.update_cells()
+        if self.pad_state() != self.pad_sig:
+            self.app.cv.delete("pad")
+            self.p.prune()
+            self.draw_pad()
         self.draw_hover()
 
     def blocked(self):
