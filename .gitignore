@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+
+# 遊戲存檔（原始碼版）
+sudoku_desktop/data/
+*.tmp
+
+# PyInstaller 打包產物（exe 放在 GitHub Release）
+sudoku_desktop/build/
+sudoku_desktop/dist/
+*.spec

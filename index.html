@@ -1,0 +1,1760 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>數獨</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@900&display=swap">
+<style>
+/* Layout: 三個畫面（首頁／對局／生涯）共用頂列；對局畫面寬螢幕時盤面在左、操作面板在右。
+   方向：方格紙與藍墨水，選取格像螢光筆畫過；背景風格可切換。 */
+:root {
+  --paper: #f2f4f9;
+  --surface: #ffffff;
+  --ink: #18203a;
+  --muted: #5b6484;
+  --line: #c9cfe1;
+  --accent: #2c44c4;
+  --accent-soft: #dfe5fb;
+  --peer: #e9ecf5;
+  --mark: #ffe47a;
+  --error: #c4302c;
+  --error-soft: #fbe2e0;
+  --good: #1f8a5b;
+  --pat: rgba(44, 68, 196, 0.07);
+  --pattern:
+    linear-gradient(var(--pat) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, var(--pat) 1px, transparent 1px) 0 0 / 22px 22px;
+  --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-num: "Jost", "Futura", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1120; --surface: #161a2b; --ink: #e6e9f5; --muted: #98a0bf; --line: #2c3352;
+    --accent: #93a5ff; --accent-soft: #252d57; --peer: #1c2138; --mark: #5e4f12;
+    --error: #ff7d74; --error-soft: #3d1d24; --good: #5fd39d; --pat: rgba(147, 165, 255, 0.06);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1120; --surface: #161a2b; --ink: #e6e9f5; --muted: #98a0bf; --line: #2c3352;
+  --accent: #93a5ff; --accent-soft: #252d57; --peer: #1c2138; --mark: #5e4f12;
+  --error: #ff7d74; --error-soft: #3d1d24; --good: #5fd39d; --pat: rgba(147, 165, 255, 0.06);
+  color-scheme: dark;
+}
+
+/* ---- 背景風格（使用者自選時覆蓋上面的明暗主題） ---- */
+:root[data-skin="paper"], [data-preview="paper"] {
+  --paper: #f2f4f9; --surface: #ffffff; --ink: #18203a; --muted: #5b6484; --line: #c9cfe1;
+  --accent: #2c44c4; --accent-soft: #dfe5fb; --peer: #e9ecf5; --mark: #ffe47a;
+  --error: #c4302c; --error-soft: #fbe2e0; --good: #1f8a5b; --pat: rgba(44, 68, 196, 0.07);
+  --pattern:
+    linear-gradient(var(--pat) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, var(--pat) 1px, transparent 1px) 0 0 / 22px 22px;
+  color-scheme: light;
+}
+:root[data-skin="night"], [data-preview="night"] {
+  --paper: #0b0f1c; --surface: #141a2c; --ink: #e8ebf7; --muted: #94a0c4; --line: #29324f;
+  --accent: #8fb0ff; --accent-soft: #1f2a50; --peer: #1a2138; --mark: #57491a;
+  --error: #ff7d74; --error-soft: #3d1d24; --good: #5fd39d; --pat: rgba(160, 185, 255, 0.10);
+  --pattern: radial-gradient(var(--pat) 1.2px, transparent 1.4px) 0 0 / 18px 18px;
+  color-scheme: dark;
+}
+:root[data-skin="matcha"], [data-preview="matcha"] {
+  --paper: #eef2e6; --surface: #fbfcf7; --ink: #1e2a1c; --muted: #5b6a55; --line: #c8d3bd;
+  --accent: #3d7a3a; --accent-soft: #dcead4; --peer: #e6ede0; --mark: #f3e38a;
+  --error: #b8402e; --error-soft: #f6e0da; --good: #2e7d32; --pat: rgba(61, 122, 58, 0.08);
+  --pattern: repeating-linear-gradient(45deg, var(--pat) 0 1px, transparent 1px 14px);
+  color-scheme: light;
+}
+:root[data-skin="sakura"], [data-preview="sakura"] {
+  --paper: #fbf0f2; --surface: #fffafb; --ink: #3a1d28; --muted: #8a5f6d; --line: #ecccd5;
+  --accent: #c23a6b; --accent-soft: #f8dde7; --peer: #f8e9ed; --mark: #ffe2a3;
+  --error: #b3261e; --error-soft: #fadcd9; --good: #2e7d5b; --pat: rgba(194, 58, 107, 0.10);
+  --pattern: radial-gradient(var(--pat) 2px, transparent 2.5px) 0 0 / 26px 26px;
+  color-scheme: light;
+}
+:root[data-skin="wood"], [data-preview="wood"] {
+  --paper: #e9dcc8; --surface: #f7efe2; --ink: #2f2216; --muted: #6f5b45; --line: #d2bea2;
+  --accent: #1f5f7a; --accent-soft: #d6e3e4; --peer: #efe3d1; --mark: #f5d978;
+  --error: #b23a24; --error-soft: #f4dbd2; --good: #3b7a3b; --pat: rgba(110, 76, 40, 0.07);
+  --pattern: repeating-linear-gradient(92deg, var(--pat) 0 2px, transparent 2px 9px, var(--pat) 9px 10px, transparent 10px 23px);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--paper);
+  background-image: var(--pattern);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 40px;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 200ms ease;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, .board:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { max-width: 920px; margin: 0 auto; display: grid; gap: 22px; }
+.app, .home, .career, .panel { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+
+/* ---- 頂列 ---- */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: baseline; gap: 12px; color: inherit; text-decoration: none; min-width: 0; }
+.brand h1 { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: 36px; letter-spacing: 0.06em; line-height: 1; }
+.brand p { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: 0.04em; }
+.top nav { display: flex; gap: 8px; align-items: center; }
+.nav-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--ink);
+}
+.nav-btn svg { width: 16px; height: 16px; }
+.nav-btn:hover { border-color: var(--accent); }
+@media (max-width: 520px) {
+  .brand { flex-direction: column; gap: 4px; }
+  .brand h1 { font-size: 30px; }
+  .brand p { font-size: 12px; }
+  .nav-btn .lbl { display: none; }
+  .nav-btn { padding: 8px; }
+}
+
+.btn-primary {
+  border: 0; background: var(--accent); color: var(--surface);
+  padding: 10px 18px; border-radius: 999px; font-weight: 500; font-size: 14px; letter-spacing: 0.04em;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:disabled { background: var(--line); color: var(--muted); filter: none; }
+.btn-ghost { border: 0; background: transparent; color: var(--muted); padding: 8px 10px; font-size: 14px; border-radius: 8px; }
+.btn-ghost:hover { color: var(--ink); background: var(--peer); }
+.btn-line { border: 1px solid var(--line); background: var(--surface); padding: 9px 16px; border-radius: 999px; font-size: 14px; }
+.btn-line:hover { border-color: var(--accent); color: var(--accent); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.sec-title { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; color: var(--muted); }
+.chip {
+  display: inline-block; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: var(--accent);
+  background: var(--accent-soft); padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+}
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* ---- 首頁 ---- */
+.home { display: grid; gap: 26px; }
+.home-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 740px) { .home-top { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+
+.daily { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 20px; align-items: center; position: relative; overflow: hidden; }
+.daily::after {
+  content: ""; position: absolute; right: -30px; bottom: -40px; width: 170px; height: 170px;
+  background:
+    linear-gradient(var(--line) 2px, transparent 2px) 0 0 / 56.6px 56.6px,
+    linear-gradient(90deg, var(--line) 2px, transparent 2px) 0 0 / 56.6px 56.6px;
+  opacity: 0.45; transform: rotate(-8deg); pointer-events: none;
+}
+.daily .day { font-family: var(--font-num); font-weight: 500; font-size: 68px; line-height: 0.9; color: var(--accent); grid-row: span 2; }
+.daily .when { font-size: 13px; color: var(--muted); letter-spacing: 0.06em; }
+.daily h2 { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: 24px; letter-spacing: 0.04em; }
+.daily .foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; position: relative; z-index: 1; }
+.daily .state { font-size: 13px; color: var(--muted); }
+.daily .state b { color: var(--ink); }
+.streak { font-size: 13px; color: var(--muted); }
+.streak b { color: var(--accent); font-size: 16px; }
+
+.continue { display: grid; gap: 12px; align-content: start; }
+.continue .meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.continue .meta b { color: var(--ink); font-size: 15px; }
+.progress { height: 6px; border-radius: 999px; background: var(--peer); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.continue .empty { color: var(--muted); font-size: 14px; margin: 0; }
+
+.diff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 740px) { .diff-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.diff-card {
+  text-align: left; display: grid; gap: 8px; align-content: start; padding: 16px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.diff-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.diff-card .name { font-family: var(--font-display); font-weight: 900; font-size: 22px; letter-spacing: 0.06em; }
+.diff-card .rule { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.diff-card .clues { font-size: 12px; color: var(--muted); }
+.lv { display: flex; gap: 4px; }
+.lv i { width: 18px; height: 6px; border-radius: 2px; background: var(--line); }
+.lv i.on { background: var(--accent); }
+
+.career-strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.career-strip .nums { display: flex; gap: 24px; flex-wrap: wrap; }
+.career-strip .nums div { display: grid; }
+.career-strip .nums span { font-size: 12px; color: var(--muted); }
+.career-strip .nums b { font-family: var(--font-num); font-weight: 500; font-size: 22px; }
+
+/* ---- 對局 ---- */
+.play { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+@media (min-width: 820px) {
+  .play { grid-template-columns: minmax(0, 540px) 300px; justify-content: center; align-items: start; gap: 28px; }
+}
+.left { display: grid; gap: 10px; min-width: 0; width: 100%; max-width: 540px; margin: 0 auto; }
+.play-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.play-head .title { font-weight: 700; font-size: 15px; }
+.saved { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.saved::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.saved.flash::before { animation: blip 600ms ease; }
+@keyframes blip { 50% { transform: scale(1.8); } }
+
+.status { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.status .stat { display: flex; align-items: baseline; gap: 6px; }
+.status b { color: var(--ink); font-family: var(--font-num); font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
+.timer { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.timer b { font-size: 18px; min-width: 3.4em; text-align: right; }
+.icon-btn {
+  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.icon-btn svg { width: 16px; height: 16px; }
+@media (max-width: 520px) { .status .filled { display: none; } .status { gap: 8px 12px; } }
+
+.board-wrap { position: relative; }
+.board {
+  aspect-ratio: 1; width: 100%; max-width: 100%;
+  display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
+  border: 2.5px solid var(--ink); border-radius: 6px; overflow: hidden;
+  background: var(--surface); container-type: inline-size; touch-action: manipulation;
+}
+.cell {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: var(--surface); font-family: var(--font-num); font-size: 6.2cqw;
+  font-variant-numeric: tabular-nums; cursor: pointer; user-select: none;
+  transition: background-color 120ms ease;
+}
+.cell.br { border-right: 2px solid var(--ink); }
+.cell.bb { border-bottom: 2px solid var(--ink); }
+.cell.c8 { border-right: 0; }
+.cell.r8 { border-bottom: 0; }
+.cell.given { color: var(--ink); font-weight: 500; }
+.cell.user { color: var(--accent); font-weight: 400; }
+.cell.peer { background: var(--peer); }
+.cell.same { background: var(--accent-soft); }
+.cell.error { color: var(--error); background: var(--error-soft); }
+.cell.selected { background: var(--mark); }
+.cell.hinted::after {
+  content: ""; position: absolute; top: 0; right: 0;
+  border-style: solid; border-width: 0 1.6cqw 1.6cqw 0;
+  border-color: transparent var(--accent) transparent transparent;
+}
+.notes {
+  position: absolute; inset: 7%; display: grid;
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  font-size: 2.3cqw; color: var(--muted); line-height: 1;
+}
+.notes span { display: flex; align-items: center; justify-content: center; }
+.notes span.hl { color: var(--accent); font-weight: 600; }
+.cell.shake { animation: shake 300ms ease; }
+@keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+.board.solved .cell { animation: wave 700ms ease both; animation-delay: calc(var(--d) * 45ms); }
+@keyframes wave { 45% { background: var(--mark); transform: scale(0.9); } }
+
+.pause-cover {
+  position: absolute; inset: 0; border-radius: 6px; background: var(--surface);
+  border: 2.5px solid var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+}
+.pause-cover p { margin: 0; color: var(--muted); }
+.pause-cover .big { font-family: var(--font-num); font-size: 40px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.side { display: grid; gap: 14px; min-width: 0; width: 100%; max-width: 540px; margin: 0 auto; }
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tool {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 4px 8px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: var(--ink); font-size: 12px; position: relative;
+}
+.tool:hover:not(:disabled) { background: var(--peer); }
+.tool:disabled { opacity: 0.38; }
+.tool svg { width: 22px; height: 22px; }
+.tool .pill {
+  position: absolute; top: 4px; right: calc(50% - 26px);
+  font-size: 10px; line-height: 1; padding: 3px 5px; border-radius: 999px;
+  background: var(--line); color: var(--ink); letter-spacing: 0.04em;
+}
+.tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tool[aria-pressed="true"] .pill { background: var(--accent); color: var(--surface); }
+
+.pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+.pad button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 8px 0 6px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--accent);
+  font-family: var(--font-num); font-size: 26px; line-height: 1;
+  transition: transform 80ms ease;
+}
+.pad button:active { transform: scale(0.94); }
+.pad button small { font-size: 11px; color: var(--muted); font-family: var(--font-body); }
+.pad button.complete { opacity: 0.32; }
+.pad.notes-on button { color: var(--muted); font-size: 20px; }
+@media (min-width: 820px) {
+  .pad { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pad button { padding: 14px 0 10px; font-size: 34px; }
+  .pad.notes-on button { font-size: 24px; }
+}
+.side .info { font-size: 13px; color: var(--muted); display: grid; gap: 8px; }
+.side .info p { margin: 0; }
+kbd {
+  font-family: var(--font-num); font-size: 11px; padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+@media (hover: none) { .kbd-help { display: none; } }
+
+/* ---- 生涯 ---- */
+.career { display: grid; gap: 22px; }
+.career-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.career-head h2 { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: 28px; letter-spacing: 0.05em; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 2px; }
+.tile span { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
+.tile b { font-family: var(--font-num); font-weight: 500; font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 12px; color: var(--muted); }
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 780px) { .two-col { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; }
+.heat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.heat .wd { font-size: 11px; color: var(--muted); text-align: center; }
+.heat .d {
+  aspect-ratio: 1; border-radius: 5px; background: var(--peer); display: grid; place-items: center;
+  font-size: 10px; color: var(--muted); font-family: var(--font-num);
+}
+.heat .d.win { background: var(--accent); color: var(--surface); }
+.heat .d.today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.heat .d.future { opacity: 0.35; }
+.heat-legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+.heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; background: var(--peer); }
+.heat-legend i.win { background: var(--accent); }
+.res { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.res.win { background: var(--accent-soft); color: var(--accent); }
+.res.quit { background: var(--peer); color: var(--muted); }
+.empty-note { color: var(--muted); font-size: 14px; margin: 0; }
+.danger-zone { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.btn-danger { border: 1px solid var(--error); color: var(--error); background: transparent; padding: 7px 14px; border-radius: 999px; font-size: 13px; }
+
+/* ---- 對話框 ---- */
+.modal {
+  position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  backdrop-filter: blur(6px);
+}
+.card {
+  width: min(420px, 100%); max-height: 100%; overflow-y: auto; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; padding: 24px; display: grid; gap: 16px;
+  box-shadow: 0 18px 50px rgba(10, 16, 40, 0.18);
+}
+.card h3 { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: 26px; letter-spacing: 0.04em; text-wrap: balance; }
+.card p { margin: 0; color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.stats div { background: var(--paper); border-radius: 10px; padding: 10px 12px; }
+.stats span { display: block; font-size: 12px; color: var(--muted); }
+.stats b { font-family: var(--font-num); font-weight: 500; font-size: 20px; font-variant-numeric: tabular-nums; }
+.techs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.techs li { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--peer); }
+.techs li.l3, .techs li.l4 { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.techs b { font-family: var(--font-num); font-weight: 500; margin-left: 4px; }
+.record { color: var(--accent); font-weight: 500; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.skins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.skin {
+  display: grid; gap: 6px; padding: 8px; border-radius: 12px; border: 2px solid transparent;
+  background: transparent; text-align: center; font-size: 13px; color: var(--ink);
+}
+.skin[aria-checked="true"] { border-color: var(--accent); }
+.swatch {
+  aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--paper); background-image: var(--pattern);
+  display: grid; place-items: center;
+}
+.swatch .mini {
+  width: 62%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  background: var(--surface); border: 2px solid var(--ink); border-radius: 4px; overflow: hidden;
+}
+.swatch .mini span {
+  display: grid; place-items: center; font-family: var(--font-num); font-size: 12px; color: var(--ink);
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.swatch .mini span.u { color: var(--accent); }
+.swatch .mini span.m { background: var(--mark); }
+.swatch.auto { background: linear-gradient(135deg, #f2f4f9 50%, #0e1120 50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .cell, .pad button, .diff-card, body { transition: none; }
+  .cell.shake, .board.solved .cell, .saved.flash::before { animation: none; }
+  .diff-card:hover { transform: none; }
+}
+</style>
+
+<div class="app">
+  <header class="top">
+    <a class="brand" href="#home" aria-label="回首頁">
+      <h1>數獨</h1>
+      <p>九宮格・每行每列每宮填入 1–9</p>
+    </a>
+    <nav>
+      <button class="nav-btn" id="navCareer" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+        <span class="lbl">生涯</span>
+      </button>
+      <button class="nav-btn" id="navSkin" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="12" cy="7" r="1.2"/><circle cx="16.5" cy="10.5" r="1.2"/></svg>
+        <span class="lbl">背景風格</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ========== 首頁 ========== -->
+  <main class="home" id="view-home">
+    <div class="home-top">
+      <section class="panel daily" id="dailyCard" aria-label="每日挑戰"></section>
+      <section class="panel continue" id="continueCard" aria-label="繼續遊戲"></section>
+    </div>
+    <section aria-labelledby="newTitle">
+      <h2 class="sec-title" id="newTitle">開新的一局</h2>
+      <div class="diff-grid" id="homeDiffs"></div>
+    </section>
+    <section class="panel career-strip" id="careerStrip" aria-label="生涯摘要"></section>
+  </main>
+
+  <!-- ========== 對局 ========== -->
+  <main class="play" id="view-play" hidden>
+    <section class="left" aria-label="盤面">
+      <div class="play-head">
+        <button class="btn-ghost" id="backHome" type="button">← 首頁</button>
+        <span class="title" id="playTitle"></span>
+        <span class="chip" id="diffChip"></span>
+        <span class="saved" id="saved">自動存檔</span>
+      </div>
+      <div class="status">
+        <span class="stat">錯誤 <b id="mistakes">0</b></span>
+        <span class="stat">提示 <b id="hints">0</b></span>
+        <span class="stat filled">已填 <b id="filled">0/81</b></span>
+        <span class="timer">
+          <b id="timer">00:00</b>
+          <button class="icon-btn" id="pauseBtn" type="button" aria-label="暫停"></button>
+        </span>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board" tabindex="0" aria-label="數獨盤面，用方向鍵移動、數字鍵填入"></div>
+        <div class="pause-cover" id="pauseCover" hidden>
+          <p>遊戲已暫停</p>
+          <span class="big" id="pauseTime">00:00</span>
+          <button class="btn-primary" id="resumeBtn" type="button">繼續</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="side" aria-label="操作">
+      <div class="tools">
+        <button class="tool" id="undoBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          上一步
+        </button>
+        <button class="tool" id="eraseBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 19"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          清除
+        </button>
+        <button class="tool" id="notesBtn" type="button" aria-pressed="false">
+          <span class="pill" id="notesPill">關</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          筆記
+        </button>
+        <button class="tool" id="hintBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+          提示
+        </button>
+      </div>
+      <div class="pad" id="pad"></div>
+      <div class="info">
+        <p id="ruleNote"></p>
+        <p class="kbd-help">鍵盤：<kbd>←↑↓→</kbd> 移動、<kbd>1</kbd>–<kbd>9</kbd> 填入、<kbd>Del</kbd> 清除、<kbd>N</kbd> 筆記、<kbd>H</kbd> 提示、<kbd>P</kbd> 暫停、<kbd>Ctrl</kbd>+<kbd>Z</kbd> 上一步</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========== 生涯 ========== -->
+  <main class="career" id="view-career" hidden>
+    <div class="career-head">
+      <h2>生涯總覽</h2>
+      <button class="btn-ghost" id="careerBack" type="button">← 首頁</button>
+    </div>
+    <div class="tiles" id="careerTiles"></div>
+    <div class="two-col">
+      <section class="panel">
+        <h3 class="sec-title">各難度成績</h3>
+        <div class="table-wrap"><table id="diffTable"></table></div>
+      </section>
+      <section class="panel">
+        <h3 class="sec-title">每日挑戰（近五週）</h3>
+        <div class="heat" id="heat"></div>
+        <div class="heat-legend"><span><i class="win"></i>已完成</span><span><i></i>未完成</span></div>
+      </section>
+    </div>
+    <section class="panel">
+      <h3 class="sec-title">遊玩紀錄</h3>
+      <div class="table-wrap"><table id="historyTable"></table></div>
+    </section>
+    <div class="danger-zone" id="dangerZone"></div>
+  </main>
+</div>
+
+<div class="modal" id="skinModal" role="dialog" aria-modal="true" aria-labelledby="skinTitle" hidden>
+  <div class="card">
+    <h3 id="skinTitle">背景風格</h3>
+    <div class="skins" id="skinList" role="radiogroup" aria-label="背景風格"></div>
+    <div class="row-btns"><button class="btn-primary" id="skinDone" type="button">完成</button></div>
+  </div>
+</div>
+
+<div class="modal" id="winModal" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden>
+  <div class="card">
+    <h3 id="winTitle">解開了！</h3>
+    <p id="winNote"></p>
+    <div class="stats">
+      <div><span>難度</span><b id="wDiff"></b></div>
+      <div><span>用時</span><b id="wTime"></b></div>
+      <div><span>錯誤</span><b id="wMist"></b></div>
+      <div><span>提示</span><b id="wHint"></b></div>
+    </div>
+    <div>
+      <p style="font-size:13px;margin-bottom:8px">這題的解法用到：</p>
+      <ul class="techs" id="wTechs"></ul>
+    </div>
+    <div class="row-btns">
+      <button class="btn-ghost" id="winHome" type="button">回首頁</button>
+      <button class="btn-primary" id="winAgain" type="button">再來一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==ENGINE START==
+// 數獨引擎：暴力解（唯一解檢查）、人類技巧解題器（評級）、出題、等價變換、可重現亂數。
+// 本函式不引用外部變數，可用 toString() 原樣送進 Web Worker。
+function SudokuEngine() {
+  const ALL = 0x3FE; // 位元 1..9
+  const ROW = [], COL = [], BOX = [];
+  for (let i = 0; i < 81; i++) {
+    ROW[i] = (i / 9) | 0; COL[i] = i % 9;
+    BOX[i] = ((ROW[i] / 3) | 0) * 3 + ((COL[i] / 3) | 0);
+  }
+  const UNITS = [];
+  for (let r = 0; r < 9; r++) UNITS.push([...Array(9)].map((_, c) => r * 9 + c));
+  for (let c = 0; c < 9; c++) UNITS.push([...Array(9)].map((_, r) => r * 9 + c));
+  for (let b = 0; b < 9; b++) {
+    const r0 = ((b / 3) | 0) * 3, c0 = (b % 3) * 3, u = [];
+    for (let k = 0; k < 9; k++) u.push((r0 + ((k / 3) | 0)) * 9 + c0 + (k % 3));
+    UNITS.push(u);
+  }
+  const PEERS = [], SEES = [];
+  for (let i = 0; i < 81; i++) {
+    const p = [], s = new Uint8Array(81);
+    for (let j = 0; j < 81; j++) {
+      if (j !== i && (ROW[j] === ROW[i] || COL[j] === COL[i] || BOX[j] === BOX[i])) { p.push(j); s[j] = 1; }
+    }
+    PEERS.push(p); SEES.push(s);
+  }
+  const PC = new Uint8Array(1024);
+  for (let m = 1; m < 1024; m++) PC[m] = PC[m >> 1] + (m & 1);
+  const COMBOS = {}; // COMBOS[n][len] = 長度 len 的陣列中取 n 個索引的所有組合
+  function combos(len, n) {
+    const key = len * 10 + n;
+    if (COMBOS[key]) return COMBOS[key];
+    const out = [], cur = [];
+    (function rec(start) {
+      if (cur.length === n) { out.push(cur.slice()); return; }
+      for (let k = start; k < len; k++) { cur.push(k); rec(k + 1); cur.pop(); }
+    })(0);
+    return (COMBOS[key] = out);
+  }
+
+  // ---------- 亂數 ----------
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hashString(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function shuffle(a, rand) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = (rand() * (i + 1)) | 0;
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // ---------- 暴力解（位元遮罩 + 最少候選優先） ----------
+  function search(grid, limit, rand) {
+    const g = Int8Array.from(grid);
+    const rows = new Uint16Array(9), cols = new Uint16Array(9), boxes = new Uint16Array(9);
+    for (let i = 0; i < 81; i++) {
+      const v = g[i];
+      if (!v) continue;
+      const b = 1 << v;
+      if ((rows[ROW[i]] | cols[COL[i]] | boxes[BOX[i]]) & b) return { count: 0, solution: null };
+      rows[ROW[i]] |= b; cols[COL[i]] |= b; boxes[BOX[i]] |= b;
+    }
+    let count = 0, solution = null;
+    const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    function rec() {
+      let best = -1, bestMask = 0, bestN = 10;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const m = ~(rows[ROW[i]] | cols[COL[i]] | boxes[BOX[i]]) & ALL;
+        const n = PC[m];
+        if (n === 0) return false;
+        if (n < bestN) { bestN = n; best = i; bestMask = m; if (n === 1) break; }
+      }
+      if (best < 0) {
+        count++;
+        if (!solution) solution = Array.from(g);
+        return count >= limit;
+      }
+      const r = ROW[best], c = COL[best], bx = BOX[best];
+      const order = rand ? shuffle(digits.slice(), rand) : digits;
+      for (const d of order) {
+        const b = 1 << d;
+        if (!(bestMask & b)) continue;
+        g[best] = d; rows[r] |= b; cols[c] |= b; boxes[bx] |= b;
+        if (rec()) return true;
+        rows[r] &= ~b; cols[c] &= ~b; boxes[bx] &= ~b;
+      }
+      g[best] = 0;
+      return false;
+    }
+    rec();
+    return { count, solution };
+  }
+  const countSolutions = (grid, limit = 2) => search(grid, limit, null).count;
+  const solve = grid => search(grid, 1, null).solution;
+  const randomSolution = rand => search(new Array(81).fill(0), 1, rand).solution;
+
+  // ---------- 人類技巧解題器 ----------
+  const TECHS = [
+    { id: 'hiddenSingle', name: '隱性唯一', level: 1, weight: 1 },
+    { id: 'nakedSingle', name: '唯一候選數', level: 1, weight: 2 },
+    { id: 'pointing', name: '區塊摒除（宮→線）', level: 2, weight: 8 },
+    { id: 'claiming', name: '區塊摒除（線→宮）', level: 2, weight: 10 },
+    { id: 'nakedPair', name: '顯性數對', level: 2, weight: 12 },
+    { id: 'hiddenPair', name: '隱性數對', level: 2, weight: 16 },
+    { id: 'nakedTriple', name: '顯性三數組', level: 2, weight: 20 },
+    { id: 'hiddenTriple', name: '隱性三數組', level: 2, weight: 26 },
+    { id: 'xWing', name: 'X-Wing', level: 3, weight: 40 },
+    { id: 'xyWing', name: 'XY-Wing', level: 3, weight: 45 },
+    { id: 'nakedQuad', name: '顯性四數組', level: 3, weight: 50 },
+    { id: 'hiddenQuad', name: '隱性四數組', level: 3, weight: 55 },
+    { id: 'swordfish', name: 'Swordfish', level: 4, weight: 80 },
+    { id: 'jellyfish', name: 'Jellyfish', level: 4, weight: 100 },
+  ];
+  const TECH = {};
+  TECHS.forEach(t => { TECH[t.id] = t; });
+
+  function grade(puzzle, maxLevel = 4) {
+    const val = Int8Array.from(puzzle);
+    const cand = new Uint16Array(81);
+    let empty = 0;
+    for (let i = 0; i < 81; i++) {
+      if (val[i]) continue;
+      empty++;
+      let m = ALL;
+      for (const p of PEERS[i]) if (val[p]) m &= ~(1 << val[p]);
+      cand[i] = m;
+    }
+    const counts = {};
+    let broken = false;
+
+    function place(i, d) {
+      val[i] = d; cand[i] = 0; empty--;
+      const b = ~(1 << d);
+      for (const p of PEERS[i]) {
+        if (!val[p]) { cand[p] &= b; if (!cand[p]) broken = true; }
+      }
+    }
+    function elim(i, bits) {
+      if (val[i] || !(cand[i] & bits)) return false;
+      cand[i] &= ~bits;
+      if (!cand[i]) broken = true;
+      return true;
+    }
+
+    function hiddenSingle() {
+      for (const u of UNITS) {
+        for (let d = 1; d <= 9; d++) {
+          const b = 1 << d;
+          let pos = -1, n = 0;
+          for (const i of u) if (cand[i] & b) { pos = i; if (++n > 1) break; }
+          if (n === 1) { place(pos, d); return true; }
+        }
+      }
+      return false;
+    }
+    function nakedSingle() {
+      for (let i = 0; i < 81; i++) {
+        if (!val[i] && PC[cand[i]] === 1) { place(i, 31 - Math.clz32(cand[i])); return true; }
+      }
+      return false;
+    }
+    function pointing() {
+      for (let bx = 0; bx < 9; bx++) {
+        const u = UNITS[18 + bx];
+        for (let d = 1; d <= 9; d++) {
+          const b = 1 << d;
+          let r = -1, c = -1, n = 0;
+          for (const i of u) {
+            if (!(cand[i] & b)) continue;
+            n++;
+            r = r === -1 ? ROW[i] : (r === ROW[i] ? r : -2);
+            c = c === -1 ? COL[i] : (c === COL[i] ? c : -2);
+          }
+          if (n < 2) continue;
+          let hit = false;
+          if (r >= 0) for (const i of UNITS[r]) if (BOX[i] !== bx && elim(i, b)) hit = true;
+          if (c >= 0) for (const i of UNITS[9 + c]) if (BOX[i] !== bx && elim(i, b)) hit = true;
+          if (hit) return true;
+        }
+      }
+      return false;
+    }
+    function claiming() {
+      for (let li = 0; li < 18; li++) {
+        const u = UNITS[li];
+        for (let d = 1; d <= 9; d++) {
+          const b = 1 << d;
+          let bx = -1, n = 0;
+          for (const i of u) {
+            if (!(cand[i] & b)) continue;
+            n++;
+            bx = bx === -1 ? BOX[i] : (bx === BOX[i] ? bx : -2);
+          }
+          if (n < 2 || bx < 0) continue;
+          let hit = false;
+          for (const i of UNITS[18 + bx]) {
+            const inLine = li < 9 ? ROW[i] === li : COL[i] === li - 9;
+            if (!inLine && elim(i, b)) hit = true;
+          }
+          if (hit) return true;
+        }
+      }
+      return false;
+    }
+    function nakedSubset(n) {
+      for (const u of UNITS) {
+        const cells = u.filter(i => !val[i] && PC[cand[i]] >= 2 && PC[cand[i]] <= n);
+        if (cells.length < n) continue;
+        for (const combo of combos(cells.length, n)) {
+          let union = 0;
+          for (const k of combo) union |= cand[cells[k]];
+          if (PC[union] !== n) continue;
+          const set = combo.map(k => cells[k]);
+          let hit = false;
+          for (const i of u) if (!set.includes(i) && elim(i, union)) hit = true;
+          if (hit) return true;
+        }
+      }
+      return false;
+    }
+    function hiddenSubset(n) {
+      for (const u of UNITS) {
+        const digs = [], posMasks = [];
+        let openCells = 0;
+        for (let k = 0; k < 9; k++) if (!val[u[k]]) openCells++;
+        if (openCells <= n) continue;
+        for (let d = 1; d <= 9; d++) {
+          let pm = 0;
+          for (let k = 0; k < 9; k++) if (cand[u[k]] & (1 << d)) pm |= 1 << k;
+          const c = PC[pm];
+          if (c >= 2 && c <= n) { digs.push(d); posMasks.push(pm); }
+        }
+        if (digs.length < n) continue;
+        for (const combo of combos(digs.length, n)) {
+          let pos = 0, dm = 0;
+          for (const k of combo) { pos |= posMasks[k]; dm |= 1 << digs[k]; }
+          if (PC[pos] !== n) continue;
+          let hit = false;
+          for (let k = 0; k < 9; k++) if ((pos >> k) & 1) { if (elim(u[k], ALL & ~dm)) hit = true; }
+          if (hit) return true;
+        }
+      }
+      return false;
+    }
+    function fish(n) {
+      for (let d = 1; d <= 9; d++) {
+        const b = 1 << d;
+        for (let orient = 0; orient < 2; orient++) {
+          const base = [], masks = [];
+          for (let L = 0; L < 9; L++) {
+            const u = UNITS[orient * 9 + L];
+            let m = 0;
+            for (let k = 0; k < 9; k++) if (cand[u[k]] & b) m |= 1 << k;
+            const c = PC[m];
+            if (c >= 2 && c <= n) { base.push(L); masks.push(m); }
+          }
+          if (base.length < n) continue;
+          for (const combo of combos(base.length, n)) {
+            let cover = 0, baseSet = 0;
+            for (const k of combo) { cover |= masks[k]; baseSet |= 1 << base[k]; }
+            if (PC[cover] !== n) continue;
+            let hit = false;
+            for (let k = 0; k < 9; k++) {
+              if (!((cover >> k) & 1)) continue;
+              const cu = UNITS[(1 - orient) * 9 + k];
+              for (let j = 0; j < 9; j++) if (!((baseSet >> j) & 1) && elim(cu[j], b)) hit = true;
+            }
+            if (hit) return true;
+          }
+        }
+      }
+      return false;
+    }
+    function xyWing() {
+      for (let p = 0; p < 81; p++) {
+        const xy = cand[p];
+        if (val[p] || PC[xy] !== 2) continue;
+        const wings = PEERS[p].filter(i => !val[i] && PC[cand[i]] === 2 && PC[cand[i] & xy] === 1);
+        for (let a = 0; a < wings.length; a++) {
+          for (let c = a + 1; c < wings.length; c++) {
+            const A = wings[a], B = wings[c], ma = cand[A], mb = cand[B];
+            if ((ma & xy) === (mb & xy)) continue;
+            const z = ma & ~xy;
+            if (z !== (mb & ~xy)) continue;
+            let hit = false;
+            for (const i of PEERS[A]) if (i !== B && i !== p && SEES[B][i] && elim(i, z)) hit = true;
+            if (hit) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    const steps = [
+      ['hiddenSingle', hiddenSingle], ['nakedSingle', nakedSingle],
+      ['pointing', pointing], ['claiming', claiming],
+      ['nakedPair', () => nakedSubset(2)], ['hiddenPair', () => hiddenSubset(2)],
+      ['nakedTriple', () => nakedSubset(3)], ['hiddenTriple', () => hiddenSubset(3)],
+      ['xWing', () => fish(2)], ['xyWing', xyWing],
+      ['nakedQuad', () => nakedSubset(4)], ['hiddenQuad', () => hiddenSubset(4)],
+      ['swordfish', () => fish(3)], ['jellyfish', () => fish(4)],
+    ].filter(([id]) => TECH[id].level <= maxLevel);
+
+    let level = 0;
+    outer: while (empty > 0 && !broken) {
+      for (const [id, fn] of steps) {
+        if (fn()) {
+          counts[id] = (counts[id] || 0) + 1;
+          if (TECH[id].level > level) level = TECH[id].level;
+          continue outer;
+        }
+      }
+      break; // 卡住：需要更高階的技巧
+    }
+    const solved = empty === 0 && !broken;
+    let score = 0;
+    for (const id in counts) score += counts[id] * TECH[id].weight;
+    return { solved, level, counts, score, values: Array.from(val) };
+  }
+
+  // ---------- 分級 ----------
+  const DIFFS = {
+    easy:   { label: '簡單', maxLevel: 1, needLevel: 1, minClues: 36, rule: '只靠排除法（唯一候選數、隱性唯一）就能解完' },
+    medium: { label: '中等', maxLevel: 2, needLevel: 2, minClues: 28, rule: '需要區塊摒除、數對或三數組' },
+    hard:   { label: '困難', maxLevel: 3, needLevel: 3, minClues: 22, rule: '需要 X-Wing、XY-Wing 或四數組，用 1–2 次' },
+    expert: { label: '專家', maxLevel: 4, needLevel: 4, minClues: 17, rule: '需要 Swordfish／Jellyfish，或 X-Wing 級技巧用 3 次以上' },
+  };
+  function clueCount(p) { let n = 0; for (let i = 0; i < 81; i++) if (p[i]) n++; return n; }
+  function advancedUses(counts) {
+    let n3 = 0, n4 = 0;
+    for (const id in counts) {
+      if (TECH[id].level === 3) n3 += counts[id];
+      if (TECH[id].level === 4) n4 += counts[id];
+    }
+    return { n3, n4 };
+  }
+  function classify(puzzle, g) {
+    g = g || grade(puzzle);
+    if (!g.solved) return null;
+    const clues = clueCount(puzzle);
+    const { n3, n4 } = advancedUses(g.counts);
+    if (n4 > 0 || n3 >= 3) return 'expert';
+    if (g.level === 3) return 'hard';
+    if (g.level === 2) return clues <= 35 ? 'medium' : null;
+    return clues >= 36 ? 'easy' : null;
+  }
+
+  // 挖洞法出題：每挖一格都要求「唯一解」且「用該難度上限內的技巧解得開」
+  function digOnce(diff, rand) {
+    const spec = DIFFS[diff];
+    const solution = randomSolution(rand);
+    const puzzle = solution.slice();
+    const floor = spec.minClues + (diff === 'easy' ? ((rand() * 5) | 0) : diff === 'medium' ? ((rand() * 4) | 0) : 0);
+    let clues = 81;
+    for (const i of shuffle([...Array(81).keys()], rand)) {
+      if (clues <= floor) break;
+      const v = puzzle[i];
+      puzzle[i] = 0;
+      if (countSolutions(puzzle, 2) !== 1) { puzzle[i] = v; continue; }
+      const g = grade(puzzle, spec.maxLevel);
+      if (!g.solved) { puzzle[i] = v; continue; }
+      clues--;
+    }
+    return { puzzle, solution };
+  }
+  function generate(diff, rand = Math.random, maxTries = 400) {
+    let bestTry = null;
+    for (let t = 0; t < maxTries; t++) {
+      const { puzzle, solution } = digOnce(diff, rand);
+      const g = grade(puzzle);
+      const cls = classify(puzzle, g);
+      if (cls === diff) return { puzzle, solution, grade: g, tries: t + 1 };
+      if (diff === 'expert' && cls === 'hard' && (!bestTry || g.score > bestTry.grade.score)) bestTry = { puzzle, solution, grade: g };
+    }
+    return bestTry ? Object.assign(bestTry, { tries: maxTries, fallback: true }) : null;
+  }
+
+  // ---------- 等價變換：數字換名、列/行/帶/柱重排、轉置；難度不變 ----------
+  function transform(puzzle, solution, rand) {
+    const digit = [0, ...shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rand)];
+    const lines = () => {
+      const out = [];
+      for (const b of shuffle([0, 1, 2], rand)) for (const k of shuffle([0, 1, 2], rand)) out.push(b * 3 + k);
+      return out;
+    };
+    const rows = lines(), cols = lines(), flip = rand() < 0.5;
+    const p = new Array(81), s = new Array(81);
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const src = flip ? cols[c] * 9 + rows[r] : rows[r] * 9 + cols[c];
+        p[r * 9 + c] = digit[puzzle[src]];
+        s[r * 9 + c] = digit[solution[src]];
+      }
+    }
+    return { puzzle: p, solution: s };
+  }
+
+  const toStr = a => a.join('');
+  const fromStr = s => Array.from(s, ch => (ch === '.' ? 0 : Number(ch)));
+
+  return {
+    ROW, COL, BOX, PEERS, TECHS, TECH, DIFFS,
+    mulberry32, hashString, shuffle,
+    countSolutions, solve, randomSolution, grade, classify, clueCount,
+    generate, transform, toStr, fromStr,
+  };
+}
+if (typeof module !== 'undefined') module.exports = SudokuEngine;
+// ==ENGINE END==
+</script>
+<script>
+/* 內建題庫：每個難度 24 道母題，由 SudokuEngine 產生並驗證過評級。
+   實際出題時會做數字換名、列行重排、轉置等等價變換，所以每局盤面都不同，難度不變。 */
+const BANK = {
+  easy: [
+    '970100206008590001215376000601200030000064000040001569090080003134625700000003640',
+    '000400052924003608500006000008700400030094785007360000060807009240605010085901206',
+    '052709001007035802000020579068004300094000018025081740009007150000090607073002900',
+    '000082090100000800009407305900708150500106004213009008050370280002001030030295016',
+    '704300000090270000062001974953000640600430798008900230209087060000503027007640080',
+    '600050900905620010073004560510839700009000405006405000000502070090306254002007601',
+    '040060032090030456000000007806902000002016509009340201004500018307081020100090370',
+    '040000100630048920020010070000063802002097501190005430903000010068030700010076050',
+    '000001490608090001000000326865000102074020835010500907400605000200900570590372004',
+    '940006003006090050200870004810047205030928760000010948093284510500060000000030070',
+    '002060019310259060869000000004000600000036001600420375003002090000370200528094130',
+    '000862010002050800706401000009000070067000304400608002235100069000706130601930008',
+    '928301060467890020010420000036080190009007800000000400201040035070050018605008047',
+    '970800002002000976500070100039724650000500037007038400004100305010000009625000804',
+    '697008000850000046431062075240000009008310050000204080709000010080009234304051697',
+    '060008041058031729000250003100082000007109280892000030586010302074020000001060407',
+    '046807015035020870980500000700000080000086000891075403009460000670000004024703008',
+    '093581070081200000450739008008053040040097203070400000000305709006870034007046000',
+    '804070600090010007601842035049600008080094100000700290037008012910020500020035060',
+    '236180507500020081078000400002060710004000802005032000050006200600348000090207306',
+    '610305090020609053305074602062010000000007208057800900280400705001036800046758000',
+    '100006007025000086700021000008010024213000759947200061502073000301508002000000030',
+    '490068107003150008010200936047000060009005381005002709000803000801027605200506010',
+    '062039001007268593530401080970650108054010009100000406005003007781900200300000004',
+  ],
+  medium: [
+    '810002000065890000009001064600035040500200000004900020008300002200050003900120070',
+    '000047080070090201508006003000730008000861024001000000002080000100003040035009000',
+    '006040708980007640500960010050001073000000900001070000098702000035090000004010089',
+    '086009040070004098005780010000107000064000071000060200907300000600000037830000100',
+    '562873000700054000000000807000000300204391000090000041100560409053040060000009000',
+    '020830070703400000090070342309600200170200009080000001000502003057380010000000000',
+    '409001500000300000000690007600123000043500201500060003304050900002010305050008100',
+    '060700000009050200452900067000200035325004000001090400090180000080672000200000000',
+    '500470080061900400000018306006000009405007000900001700600005000203109000009020000',
+    '507020800820009000000500240006000003005000904030968100070804090010000470000730000',
+    '034000678002004300890170050050602000420000060600400025700246010000000000200910000',
+    '100000020006000409002005861008000004030600910400012680020803000000000002007049008',
+    '008410000160030204400090050020000615500020040000040000700000082800072900910800000',
+    '087000001310602050000000020000870300050064000000035060001000500605310092029000000',
+    '001080040700000006904060850000300078300040109009010000000020407060100295005006300',
+    '090400008274008000003601000700100080305000902040005000400000000057800030001037060',
+    '000040062013005000406709150060050049070000081004060000049200010000004096000500027',
+    '000000038081052704076800020004100009009000012008000000000907040060020003900038000',
+    '005160004040500000000300060003057200602000040890020601038009006074200003001000070',
+    '003680000000000039800130065600023000510800000087000040000210000700305080260708000',
+    '780103000503200010010407000109500040060902530200831090405000300000300000000700020',
+    '070000080001504600600020030400002010010497200060150708030000971000000000082000000',
+    '000005700008000094170000020000700050060009000800361000500200001902130000741500082',
+    '000301002006082004001009070003800907060900000040000308810090450000400000007150209',
+  ],
+  hard: [
+    '500690000900000602003704000000000000012056000300109008070000100609001000000082006',
+    '010000059480700000000032000001540006000000005509003040920010080000027004004906003',
+    '170260080000004000530008000000032009053000000907000000000005060000706105800000703',
+    '000460000100050403003000500290100008000008060300000090040070000020006004001040000',
+    '240006007000010000095030040020908000701000000000003000070000000500000908400067020',
+    '059037800010008900000000706090000000000901070143802090000205000000080000402019000',
+    '050000000800000050002000863080670000900004000306010004000700000700031400000582009',
+    '000100000560000100004005800096020007030010900700000003080006070102094080000000009',
+    '070000800900037600001200000063000500000080000000090016300000004009000100085301200',
+    '300010000900506108004000620000380000000007000000000702290004080050002040068000005',
+    '060000003907000000000001096800005042004200000003010800008009020072506000000004000',
+    '004010302708000000060097001070500029000003000200008000000035600000000080600009005',
+    '000700630000009080900000000060900000408051000000000208005620800090040705003000004',
+    '000805040860009005000000000540002000000000001002704000090206080706300050010000093',
+    '600000500000908047070050206009000050530000000217000003000004000000001400040376008',
+    '040000030002603900000208000000007000080050040720000010804000000600005107010009400',
+    '000009005000040060000500800709064030402000000083701009007002900038100000900000307',
+    '070020004002003109000005600000450800607002000000000060006000200480009000100000035',
+    '060010390080700400900006007000000800000900060050000724308005002507002000004030000',
+    '000804000300020000000910200002040007001000000043500006020080300070050064000407009',
+    '500000960070920340010080000000700089004090600000040000060000002000100750002070000',
+    '510907003000000000092000006050600208007000000000200390003002000400759000000004801',
+    '600100000092080700000003950500007090000000000063029004000030817000060000020000605',
+    '050400071000091003400820000060008004002000000700000090000019802230000900000000106',
+  ],
+  expert: [
+    '000050830207000000000000005003700004400010000080003752301000000000600000062401007',
+    '030600020000018050008000000900052100000100060001000305000300000056070800080006040',
+    '004600000000014089100080006630071000000000020405208100000500600700000000060020708',
+    '300020000004005260060000003001058000000000400840000095000000007090802000072300940',
+    '400600017000005900000012400200061000653000000010320000070000035300000009100040000',
+    '000000700000240100800005004010000007700000200059070301000050000903100040028000009',
+    '007090002010000080002806700000900150090007000001040006100050300059000060000602900',
+    '000090058062140000080000240094030705000900300006007000009070400000506000100000000',
+    '840000009300904000001060000602000030410200008000800050500000300030010200000600705',
+    '900700040300000008000165300050290000090000060008030400000800070100940030002000000',
+    '700502090001060040800040000500024006170000020030007500000000000400008060200006710',
+    '000000073000049168004000000000056000908000000030080006400031080002097040086500000',
+    '090004300000600004000010080905001008720006000081930007600079000000000420050000000',
+    '000000732000006000007000001000004008600000500301080000063402900000500000450010003',
+    '000790008050000000600000010200640800000002000490000060010300700006900300900001452',
+    '009000680603005004000700050008400700000307000000080065947000003500000010000030000',
+    '400020050000400006020009007040080030800003905790050000000000600900160082002000090',
+    '000000030000810900002003005000020106100009008009000000800940001053700040040500000',
+    '000020300004000008970030014300000600005009100080100090050006040000000930700080000',
+    '000001000708000010090020403009310080080065900200007601000000006060004000802500100',
+    '000510006000000057609000108700109000400020500082000000000300020004290605070850300',
+    '000000001100025700300600040701004902002087000400000100000000000000001407064098000',
+    '000300000800017000070096400058900340000070006000054090000000700009180005031000800',
+    '064070000009003600300020000010002006070100305000000001000504090040000000002006103',
+  ],
+};
+</script>
+<script>
+(() => {
+  const E = SudokuEngine();
+  const { DIFFS, TECHS, ROW, COL, BOX, PEERS } = E;
+  const DIFF_KEYS = ['easy', 'medium', 'hard', 'expert'];
+  const LEVEL = { easy: 1, medium: 2, hard: 3, expert: 4 };
+  const DAILY_DIFF = ['expert', 'easy', 'medium', 'medium', 'hard', 'medium', 'hard']; // 週日..週六
+  const WEEK = '日一二三四五六';
+  const UNDO_LIMIT = 200;
+  const POOL_SIZE = 3;
+  const K = {
+    settings: 'sdk2.settings', active: 'sdk2.active', normal: 'sdk2.game.normal',
+    daily: 'sdk2.game.daily', history: 'sdk2.history', pool: 'sdk2.pool',
+  };
+  const SKINS = [
+    { id: 'auto', name: '跟隨系統' },
+    { id: 'paper', name: '方格紙' },
+    { id: 'night', name: '夜墨' },
+    { id: 'matcha', name: '抹茶' },
+    { id: 'sakura', name: '櫻花' },
+    { id: 'wood', name: '原木' },
+  ];
+
+  // ---------- 儲存（localStorage 不可用時退回記憶體） ----------
+  const mem = {};
+  const store = {
+    get(k, def) {
+      if (k in mem) return mem[k];
+      try { const v = localStorage.getItem(k); if (v != null) return (mem[k] = JSON.parse(v)); } catch (e) {}
+      return def;
+    },
+    set(k, v) {
+      mem[k] = v;
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    },
+  };
+
+  // ---------- 小工具 ----------
+  const $ = id => document.getElementById(id);
+  const pad2 = n => String(n).padStart(2, '0');
+  const dateKey = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+    return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+  }
+  function fmtLong(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+    return h ? `${h} 小時 ${m} 分` : `${m} 分`;
+  }
+  const filledCount = st => st.values.reduce((n, v) => n + (v ? 1 : 0), 0);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 各難度題庫的提示數範圍（顯示在首頁）
+  const CLUES = {};
+  for (const d of DIFF_KEYS) {
+    const n = BANK[d].map(s => E.clueCount(E.fromStr(s)));
+    CLUES[d] = [Math.min(...n), Math.max(...n)];
+  }
+
+  // ---------- 出題 ----------
+  function slimGrade(g) { return { counts: g.counts, level: g.level, score: g.score }; }
+  function fromSeed(seedStr, rand) {
+    const p = E.fromStr(seedStr);
+    const s = E.solve(p);
+    const g = E.grade(p);
+    const t = E.transform(p, s, rand);
+    return { puzzle: t.puzzle, solution: t.solution, grade: slimGrade(g) };
+  }
+  function takePuzzle(diff) {
+    const pool = store.get(K.pool, {});
+    const list = pool[diff] || [];
+    if (list.length) {
+      const item = list.shift();
+      pool[diff] = list;
+      store.set(K.pool, pool);
+      setTimeout(refillPool, 300);
+      return { diff, puzzle: E.fromStr(item.p), solution: E.fromStr(item.s), grade: item.g };
+    }
+    setTimeout(refillPool, 300);
+    const seed = BANK[diff][Math.floor(Math.random() * BANK[diff].length)];
+    return Object.assign(fromSeed(seed, Math.random), { diff });
+  }
+  function dailyPuzzle(key) {
+    const diff = DAILY_DIFF[parseKey(key).getDay()];
+    const rand = E.mulberry32(E.hashString('sudoku-daily:' + key));
+    const seed = BANK[diff][Math.floor(rand() * BANK[diff].length)];
+    return Object.assign(fromSeed(seed, rand), { diff });
+  }
+
+  // 背景 Worker：在主執行緒之外產生全新題目，存進題目池
+  let worker = null, workerBusy = false;
+  function startWorker() {
+    try {
+      const src = SudokuEngine.toString() + `
+        const E = SudokuEngine();
+        onmessage = e => {
+          const diff = e.data.diff;
+          const r = E.generate(diff);
+          if (r && !r.fallback) postMessage({ diff, p: E.toStr(r.puzzle), s: E.toStr(r.solution),
+            g: { counts: r.grade.counts, level: r.grade.level, score: r.grade.score } });
+          else postMessage({ diff, fail: true });
+        };`;
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      worker.onmessage = e => {
+        workerBusy = false;
+        if (!e.data.fail) {
+          const pool = store.get(K.pool, {});
+          (pool[e.data.diff] = pool[e.data.diff] || []).push({ p: e.data.p, s: e.data.s, g: e.data.g });
+          store.set(K.pool, pool);
+        }
+        setTimeout(refillPool, 50);
+      };
+      worker.onerror = () => { worker = null; workerBusy = false; };
+    } catch (e) { worker = null; }
+  }
+  function refillPool() {
+    if (!worker || workerBusy) return;
+    const pool = store.get(K.pool, {});
+    const need = DIFF_KEYS.find(d => (pool[d] || []).length < POOL_SIZE);
+    if (!need) return;
+    workerBusy = true;
+    worker.postMessage({ diff: need });
+  }
+
+  // ---------- 遊戲狀態 ----------
+  function validState(s) {
+    return s && DIFFS[s.diff] && [s.puzzle, s.solution, s.values, s.notes].every(a => Array.isArray(a) && a.length === 81);
+  }
+  function newState(mode, src, date) {
+    return {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      mode, date: date || null, diff: src.diff,
+      puzzle: src.puzzle, solution: src.solution, grade: src.grade,
+      values: src.puzzle.slice(), notes: new Array(81).fill(0), hinted: [],
+      selected: src.puzzle.indexOf(0), notesMode: false,
+      mistakes: 0, hints: 0, moves: 0, elapsed: 0,
+      paused: false, done: false, undo: [],
+      startedAt: Date.now(), savedAt: Date.now(),
+    };
+  }
+  const games = {
+    normal: validState(store.get(K.normal)) ? store.get(K.normal) : null,
+    daily: validState(store.get(K.daily)) ? store.get(K.daily) : null,
+  };
+  let active = store.get(K.active, 'normal');
+  const S = () => games[active];
+  let view = 'home';
+
+  function persist(mode = active) {
+    const st = games[mode];
+    if (st) st.savedAt = Date.now();
+    store.set(K[mode], st);
+    store.set(K.active, active);
+  }
+
+  // ---------- 紀錄 ----------
+  function history() { return store.get(K.history, []); }
+  function addRecord(st, result) {
+    const h = history();
+    h.unshift({
+      id: st.id, at: Date.now(), mode: st.mode, date: st.date, diff: st.diff, result,
+      time: st.elapsed, mistakes: st.mistakes, hints: st.hints, filled: filledCount(st),
+    });
+    if (h.length > 500) h.length = 500;
+    store.set(K.history, h);
+  }
+  function bestTime(diff) {
+    const ws = history().filter(r => r.result === 'win' && r.diff === diff);
+    return ws.length ? Math.min(...ws.map(r => r.time)) : null;
+  }
+  function dailyWins() { return new Set(history().filter(r => r.mode === 'daily' && r.result === 'win').map(r => r.date)); }
+  function streaks() {
+    const wins = dailyWins();
+    let day = new Date();
+    if (!wins.has(dateKey(day))) day = addDays(day, -1);
+    let current = 0;
+    while (wins.has(dateKey(day))) { current++; day = addDays(day, -1); }
+    let longest = 0, run = 0, prev = null;
+    for (const k of [...wins].sort()) {
+      const d = parseKey(k);
+      run = prev && dateKey(addDays(prev, 1)) === k ? run + 1 : 1;
+      longest = Math.max(longest, run);
+      prev = d;
+    }
+    return { current, longest };
+  }
+  // 昨天以前沒完成的每日挑戰：記為未完成並清掉
+  function retireStaleDaily() {
+    const d = games.daily;
+    if (d && d.date !== dateKey()) {
+      if (!d.done && d.moves > 0) addRecord(d, 'quit');
+      games.daily = null;
+      persist('daily');
+    }
+  }
+
+  // ---------- 畫面切換（#home / #play / #career） ----------
+  const VIEWS = ['home', 'play', 'career'];
+  function go(v) {
+    show(v);
+    try { if (location.hash.slice(1) !== view) location.hash = view; } catch (e) {}
+  }
+  function show(v) {
+    if (!VIEWS.includes(v)) v = 'home';
+    if (v === 'play' && !S()) v = 'home';
+    if (view === 'play' && v !== 'play' && S()) persist();
+    view = v;
+    for (const name of VIEWS) $('view-' + name).hidden = name !== v;
+    closeModals();
+    retireStaleDaily();
+    if (v === 'home') renderHome();
+    if (v === 'play') { boardEl.classList.remove('solved'); renderPlay(); }
+    if (v === 'career') renderCareer();
+    window.scrollTo({ top: 0 });
+  }
+  window.addEventListener('hashchange', () => { const h = location.hash.slice(1) || 'home'; if (h !== view) show(h); });
+
+  // ---------- 首頁 ----------
+  function lvBars(diff) {
+    return `<span class="lv" aria-hidden="true">${[1, 2, 3, 4].map(n => `<i class="${n <= LEVEL[diff] ? 'on' : ''}"></i>`).join('')}</span>`;
+  }
+  function renderHome() {
+    const today = new Date(), key = dateKey(today);
+    const dDiff = DAILY_DIFF[today.getDay()];
+    const d = games.daily && games.daily.date === key ? games.daily : null;
+    const st = streaks();
+    let state, btn;
+    if (d && d.done) { state = `已完成，用時 <b class="num">${fmt(d.elapsed)}</b>`; btn = '<button class="btn-line" type="button" disabled>明天再來</button>'; }
+    else if (d) { state = `進行中・已填 <b class="num">${filledCount(d)}/81</b>・<b class="num">${fmt(d.elapsed)}</b>`; btn = '<button class="btn-primary" id="dailyGo" type="button">繼續挑戰</button>'; }
+    else { state = '今天的題目還沒開始'; btn = '<button class="btn-primary" id="dailyGo" type="button">開始挑戰</button>'; }
+    $('dailyCard').innerHTML = `
+      <div class="day">${today.getDate()}</div>
+      <div class="when">${today.getMonth() + 1} 月・星期${WEEK[today.getDay()]}・每日挑戰</div>
+      <h2>今日題目 <span class="chip">${DIFFS[dDiff].label}</span></h2>
+      <div class="foot">${btn}<span class="state">${state}</span>
+        <span class="streak">連續 <b class="num">${st.current}</b> 天</span></div>`;
+    const dg = $('dailyGo');
+    if (dg) dg.addEventListener('click', startDaily);
+
+    const n = games.normal;
+    if (n && !n.done) {
+      const f = filledCount(n);
+      $('continueCard').innerHTML = `
+        <h2 class="sec-title" style="margin:0">繼續上一局</h2>
+        <div class="meta"><span class="chip">${DIFFS[n.diff].label}</span>
+          <span>已填 <b class="num">${f}/81</b></span><span>用時 <b class="num">${fmt(n.elapsed)}</b></span>
+          <span>錯誤 <b class="num">${n.mistakes}</b></span></div>
+        <div class="progress" aria-hidden="true"><i style="width:${(f / 81 * 100).toFixed(1)}%"></i></div>
+        <div><button class="btn-primary" id="contGo" type="button">繼續</button></div>`;
+      $('contGo').addEventListener('click', () => { active = 'normal'; persist(); go('play'); });
+    } else {
+      $('continueCard').innerHTML = `
+        <h2 class="sec-title" style="margin:0">繼續上一局</h2>
+        <p class="empty">目前沒有進行中的對局。從下方選一個難度開始，進度會隨時自動存檔。</p>`;
+    }
+
+    const homeDiffs = $('homeDiffs');
+    homeDiffs.innerHTML = '';
+    for (const k of DIFF_KEYS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'diff-card';
+      const best = bestTime(k);
+      b.innerHTML = `<span class="name">${DIFFS[k].label}</span>${lvBars(k)}
+        <span class="rule">${DIFFS[k].rule}</span>
+        <span class="clues">提示數 <span class="num">${CLUES[k][0]}–${CLUES[k][1]}</span>・最佳 <span class="num">${best != null ? fmt(best) : '—'}</span></span>`;
+      b.addEventListener('click', () => startNormal(k));
+      homeDiffs.appendChild(b);
+    }
+
+    const h = history(), wins = h.filter(r => r.result === 'win');
+    $('careerStrip').innerHTML = `
+      <div class="nums">
+        <div><span>完成局數</span><b>${wins.length}</b></div>
+        <div><span>總遊玩時間</span><b>${fmtLong(h.reduce((s, r) => s + r.time, 0))}</b></div>
+        <div><span>最長連續挑戰</span><b>${st.longest} 天</b></div>
+      </div>
+      <button class="btn-line" id="stripCareer" type="button">查看生涯總覽 →</button>`;
+    $('stripCareer').addEventListener('click', () => go('career'));
+  }
+
+  function startNormal(diff) {
+    const old = games.normal;
+    if (old && !old.done && old.moves > 0) addRecord(old, 'quit');
+    games.normal = newState('normal', takePuzzle(diff));
+    active = 'normal';
+    persist();
+    go('play');
+  }
+  function startDaily() {
+    const key = dateKey();
+    if (!games.daily || games.daily.date !== key) games.daily = newState('daily', dailyPuzzle(key), key);
+    active = 'daily';
+    persist();
+    go('play');
+  }
+
+  // ---------- 對局畫面 ----------
+  const boardEl = $('board'), padEl = $('pad');
+  const cells = [], baseClass = [], padBtns = [];
+  for (let i = 0; i < 81; i++) {
+    const el = document.createElement('div');
+    let cls = 'cell';
+    if (COL[i] % 3 === 2 && COL[i] !== 8) cls += ' br';
+    if (ROW[i] % 3 === 2 && ROW[i] !== 8) cls += ' bb';
+    if (COL[i] === 8) cls += ' c8';
+    if (ROW[i] === 8) cls += ' r8';
+    baseClass[i] = cls;
+    el.className = cls;
+    el.style.setProperty('--d', ROW[i] + COL[i]);
+    el.addEventListener('pointerdown', e => { e.preventDefault(); boardEl.focus({ preventScroll: true }); select(i); });
+    boardEl.appendChild(el);
+    cells.push(el);
+  }
+  for (let d = 1; d <= 9; d++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = `${d}<small></small>`;
+    b.addEventListener('click', () => input(d));
+    padEl.appendChild(b);
+    padBtns.push(b);
+  }
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
+
+  function renderPlay() {
+    const st = S();
+    if (!st) return;
+    const sel = st.selected;
+    const selVal = sel >= 0 ? st.values[sel] : 0;
+    const hinted = new Set(st.hinted);
+    const counts = new Array(10).fill(0);
+    let filled = 0;
+    for (let i = 0; i < 81; i++) {
+      const el = cells[i], v = st.values[i];
+      let cls = baseClass[i];
+      if (v) { filled++; counts[v]++; }
+      if (st.puzzle[i]) cls += ' given';
+      else if (v) cls += ' user';
+      if (sel >= 0 && i !== sel && (ROW[i] === ROW[sel] || COL[i] === COL[sel] || BOX[i] === BOX[sel])) cls += ' peer';
+      if (selVal && v === selVal && i !== sel) cls += ' same';
+      if (v && v !== st.solution[i]) cls += ' error';
+      if (hinted.has(i)) cls += ' hinted';
+      if (i === sel) cls += ' selected';
+      if (el.classList.contains('shake')) cls += ' shake';
+      el.className = cls;
+      if (v) el.textContent = v;
+      else if (st.notes[i]) {
+        let h = '<div class="notes">';
+        for (let d = 1; d <= 9; d++) {
+          const on = st.notes[i] & (1 << d);
+          h += `<span${on && d === selVal ? ' class="hl"' : ''}>${on ? d : ''}</span>`;
+        }
+        el.innerHTML = h + '</div>';
+      } else el.textContent = '';
+      el.setAttribute('aria-label', `第 ${ROW[i] + 1} 列第 ${COL[i] + 1} 行：${v || '空白'}`);
+    }
+    padBtns.forEach((b, k) => {
+      const d = k + 1, left = Math.max(0, 9 - counts[d]);
+      b.querySelector('small').textContent = left ? `剩 ${left}` : '完成';
+      b.classList.toggle('complete', left === 0);
+      b.setAttribute('aria-label', `填入 ${d}，還剩 ${left} 個`);
+    });
+    padEl.classList.toggle('notes-on', st.notesMode);
+
+    if (st.mode === 'daily') {
+      const d = parseKey(st.date);
+      $('playTitle').textContent = `每日挑戰 ${d.getMonth() + 1}/${d.getDate()}`;
+    } else $('playTitle').textContent = '自由對局';
+    $('diffChip').textContent = DIFFS[st.diff].label;
+    $('ruleNote').textContent = `${DIFFS[st.diff].label}題的分級依據：${DIFFS[st.diff].rule}。`;
+    $('mistakes').textContent = st.mistakes;
+    $('hints').textContent = st.hints;
+    $('filled').textContent = `${filled}/81`;
+    $('notesBtn').setAttribute('aria-pressed', String(st.notesMode));
+    $('notesPill').textContent = st.notesMode ? '開' : '關';
+    $('undoBtn').disabled = !st.undo.length || st.done;
+    $('pauseCover').hidden = !st.paused;
+    $('pauseBtn').innerHTML = st.paused ? ICON_PLAY : ICON_PAUSE;
+    $('pauseBtn').setAttribute('aria-label', st.paused ? '繼續' : '暫停');
+    $('pauseBtn').disabled = st.done;
+    renderTimer();
+    renderSaved(false);
+  }
+  function renderTimer() {
+    const st = S();
+    if (!st) return;
+    $('timer').textContent = fmt(st.elapsed);
+    $('pauseTime').textContent = fmt(st.elapsed);
+  }
+  function renderSaved(flash) {
+    const st = S();
+    if (!st) return;
+    const t = new Date(st.savedAt);
+    const el = $('saved');
+    el.textContent = `自動存檔 ${pad2(t.getHours())}:${pad2(t.getMinutes())}:${pad2(t.getSeconds())}`;
+    if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  }
+
+  // ---------- 操作 ----------
+  const canPlay = () => view === 'play' && S() && !S().done && !S().paused && !modalOpen();
+  function select(i) { if (!canPlay()) return; S().selected = i; renderPlay(); }
+  function pushUndo() {
+    const st = S();
+    st.undo.push({ v: st.values.slice(), n: st.notes.slice(), h: st.hinted.slice(), s: st.selected });
+    if (st.undo.length > UNDO_LIMIT) st.undo.shift();
+  }
+  function clearPeerNotes(i, d) { const bit = 1 << d; for (const p of PEERS[i]) S().notes[p] &= ~bit; }
+  function shake(i) {
+    const el = cells[i];
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    el.addEventListener('animationend', () => el.classList.remove('shake'), { once: true });
+  }
+  function input(d) {
+    if (!canPlay()) return;
+    const st = S(), i = st.selected;
+    if (i < 0 || st.puzzle[i]) return;
+    if (st.notesMode) {
+      if (st.values[i]) return;
+      pushUndo();
+      st.notes[i] ^= 1 << d;
+    } else {
+      if (st.values[i] === d) return;
+      pushUndo();
+      st.values[i] = d;
+      st.notes[i] = 0;
+      if (d === st.solution[i]) clearPeerNotes(i, d);
+      else { st.mistakes++; st.moves++; renderPlay(); shake(i); save(); return; }
+    }
+    afterMove();
+  }
+  function erase() {
+    if (!canPlay()) return;
+    const st = S(), i = st.selected;
+    if (i < 0 || st.puzzle[i] || (!st.values[i] && !st.notes[i])) return;
+    pushUndo();
+    st.values[i] = 0; st.notes[i] = 0;
+    st.hinted = st.hinted.filter(h => h !== i);
+    afterMove();
+  }
+  function undo() {
+    if (!canPlay() || !S().undo.length) return;
+    const st = S(), u = st.undo.pop();
+    st.values = u.v; st.notes = u.n; st.hinted = u.h;
+    if (u.s >= 0) st.selected = u.s;
+    afterMove();
+  }
+  function hint() {
+    if (!canPlay()) return;
+    const st = S();
+    let t = st.selected;
+    if (t < 0 || st.values[t] === st.solution[t]) {
+      const open = [];
+      for (let i = 0; i < 81; i++) if (st.values[i] !== st.solution[i]) open.push(i);
+      if (!open.length) return;
+      t = open[Math.floor(Math.random() * open.length)];
+    }
+    pushUndo();
+    st.values[t] = st.solution[t];
+    st.notes[t] = 0;
+    clearPeerNotes(t, st.solution[t]);
+    if (!st.hinted.includes(t)) st.hinted.push(t);
+    st.hints++;
+    st.selected = t;
+    afterMove();
+  }
+  function toggleNotes() { if (!canPlay()) return; S().notesMode = !S().notesMode; renderPlay(); save(); }
+  function togglePause() {
+    const st = S();
+    if (view !== 'play' || !st || st.done || modalOpen()) return;
+    st.paused = !st.paused;
+    renderPlay(); save();
+  }
+  function move(key) {
+    if (!canPlay()) return;
+    const i = Math.max(0, S().selected);
+    let r = ROW[i], c = COL[i];
+    if (key === 'ArrowUp') r = (r + 8) % 9;
+    if (key === 'ArrowDown') r = (r + 1) % 9;
+    if (key === 'ArrowLeft') c = (c + 8) % 9;
+    if (key === 'ArrowRight') c = (c + 1) % 9;
+    select(r * 9 + c);
+  }
+  function save() { persist(); renderSaved(true); }
+  function afterMove() {
+    S().moves++;
+    renderPlay();
+    if (S().values.every((v, i) => v === S().solution[i])) win();
+    save();
+  }
+
+  function win() {
+    const st = S();
+    const prev = bestTime(st.diff);
+    st.done = true;
+    st.selected = -1;
+    addRecord(st, 'win');
+    const isRecord = prev == null || st.elapsed < prev;
+    renderPlay();
+    boardEl.classList.remove('solved'); void boardEl.offsetWidth; boardEl.classList.add('solved');
+    $('wDiff').textContent = DIFFS[st.diff].label;
+    $('wTime').textContent = fmt(st.elapsed);
+    $('wMist').textContent = st.mistakes;
+    $('wHint').textContent = st.hints;
+    const lead = st.mode === 'daily' ? `完成 ${parseKey(st.date).getMonth() + 1}/${parseKey(st.date).getDate()} 的每日挑戰，連續 ${streaks().current} 天。` : '';
+    $('winNote').innerHTML = esc(lead) + (isRecord
+      ? `<span class="record">${prev == null ? '寫下' : '刷新'}「${DIFFS[st.diff].label}」的最佳紀錄。</span>`
+      : `「${DIFFS[st.diff].label}」最佳紀錄是 ${fmt(prev)}。`);
+    const counts = (st.grade && st.grade.counts) || {};
+    $('wTechs').innerHTML = TECHS.filter(t => counts[t.id])
+      .map(t => `<li class="l${t.level}">${t.name}<b>×${counts[t.id]}</b></li>`).join('');
+    $('winAgain').textContent = st.mode === 'daily' ? '看生涯總覽' : '再來一局';
+    setTimeout(() => { if (view === 'play' && S() === st) { $('winModal').hidden = false; $('winAgain').focus(); } }, 900);
+  }
+
+  // ---------- 生涯畫面 ----------
+  function renderCareer() {
+    const h = history();
+    const wins = h.filter(r => r.result === 'win');
+    const total = h.length;
+    const totalTime = h.reduce((s, r) => s + r.time, 0);
+    const st = streaks();
+    const perfect = wins.filter(r => !r.mistakes && !r.hints).length;
+    $('careerTiles').innerHTML = [
+      ['完成局數', wins.length, `共 ${total} 局`],
+      ['完成率', total ? Math.round(wins.length / total * 100) + '%' : '—', '放棄的對局也算在內'],
+      ['總遊玩時間', fmtLong(totalTime), '含未完成的對局'],
+      ['零失誤通關', perfect, '沒有錯誤、沒用提示'],
+      ['每日挑戰連續', st.current + ' 天', `最長 ${st.longest} 天`],
+    ].map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
+
+    $('diffTable').innerHTML = `<thead><tr><th>難度</th><th class="num">完成</th><th class="num">最佳</th><th class="num">平均</th><th class="num">零失誤</th></tr></thead><tbody>` +
+      DIFF_KEYS.map(k => {
+        const ws = wins.filter(r => r.diff === k);
+        const best = ws.length ? fmt(Math.min(...ws.map(r => r.time))) : '—';
+        const avg = ws.length ? fmt(ws.reduce((s, r) => s + r.time, 0) / ws.length) : '—';
+        return `<tr><td>${DIFFS[k].label}</td><td class="num">${ws.length}</td><td class="num">${best}</td><td class="num">${avg}</td><td class="num">${ws.filter(r => !r.mistakes && !r.hints).length}</td></tr>`;
+      }).join('') + '</tbody>';
+
+    const dw = dailyWins();
+    const today = new Date();
+    const start = addDays(today, -today.getDay() - 28);
+    let heat = [...WEEK].map(w => `<span class="wd">${w}</span>`).join('');
+    for (let k = 0; k < 35; k++) {
+      const d = addDays(start, k), key = dateKey(d);
+      const cls = ['d'];
+      if (dw.has(key)) cls.push('win');
+      if (key === dateKey(today)) cls.push('today');
+      if (d > today) cls.push('future');
+      heat += `<span class="${cls.join(' ')}" title="${key}${dw.has(key) ? ' 已完成' : ''}">${d.getDate()}</span>`;
+    }
+    $('heat').innerHTML = heat;
+
+    if (!h.length) {
+      $('historyTable').innerHTML = '<tbody><tr><td><p class="empty-note">還沒有紀錄。完成或放棄一局之後會出現在這裡。</p></td></tr></tbody>';
+    } else {
+      $('historyTable').innerHTML = `<thead><tr><th>時間</th><th>類型</th><th>難度</th><th>結果</th><th class="num">用時</th><th class="num">錯誤</th><th class="num">提示</th></tr></thead><tbody>` +
+        h.slice(0, 50).map(r => {
+          const t = new Date(r.at);
+          return `<tr><td class="num">${t.getMonth() + 1}/${t.getDate()} ${pad2(t.getHours())}:${pad2(t.getMinutes())}</td>
+            <td>${r.mode === 'daily' ? '每日挑戰' : '自由對局'}</td><td>${DIFFS[r.diff] ? DIFFS[r.diff].label : r.diff}</td>
+            <td><span class="res ${r.result}">${r.result === 'win' ? '完成' : `放棄・${r.filled}/81`}</span></td>
+            <td class="num">${fmt(r.time)}</td><td class="num">${r.mistakes}</td><td class="num">${r.hints}</td></tr>`;
+        }).join('') + '</tbody>';
+    }
+    renderDanger(false);
+  }
+  function renderDanger(confirming) {
+    const z = $('dangerZone');
+    if (!history().length) { z.innerHTML = ''; return; }
+    z.innerHTML = confirming
+      ? '<span>確定要清除全部遊玩紀錄嗎？清除後無法復原。</span><button class="btn-danger" id="clrYes" type="button">清除</button><button class="btn-ghost" id="clrNo" type="button">取消</button>'
+      : '<button class="btn-ghost" id="clrAsk" type="button">清除所有紀錄</button>';
+    if (confirming) {
+      $('clrYes').addEventListener('click', () => { store.set(K.history, []); renderCareer(); });
+      $('clrNo').addEventListener('click', () => renderDanger(false));
+    } else $('clrAsk').addEventListener('click', () => renderDanger(true));
+  }
+
+  // ---------- 背景風格 ----------
+  function applySkin(id) {
+    if (id === 'auto') document.documentElement.removeAttribute('data-skin');
+    else document.documentElement.setAttribute('data-skin', id);
+  }
+  function renderSkins() {
+    const cur = store.get(K.settings, {}).skin || 'auto';
+    const mini = '<div class="mini"><span>5</span><span class="u">3</span><span></span><span></span><span class="m u">7</span><span>1</span><span>9</span><span></span><span class="u">2</span></div>';
+    $('skinList').innerHTML = SKINS.map(s => `
+      <button class="skin" type="button" role="radio" aria-checked="${s.id === cur}" data-skin-id="${s.id}">
+        <span class="swatch ${s.id === 'auto' ? 'auto' : ''}" ${s.id === 'auto' ? '' : `data-preview="${s.id}"`}>${s.id === 'auto' ? '' : mini}</span>
+        ${s.name}
+      </button>`).join('');
+    $('skinList').querySelectorAll('.skin').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.skinId;
+      store.set(K.settings, Object.assign(store.get(K.settings, {}), { skin: id }));
+      applySkin(id);
+      renderSkins();
+      $('skinList').querySelector(`[data-skin-id="${id}"]`).focus();
+    }));
+  }
+
+  // ---------- 對話框 ----------
+  function modalOpen() { return !$('skinModal').hidden || !$('winModal').hidden; }
+  function closeModals() { $('skinModal').hidden = true; $('winModal').hidden = true; }
+
+  $('navCareer').addEventListener('click', () => go('career'));
+  $('careerBack').addEventListener('click', () => go('home'));
+  $('backHome').addEventListener('click', () => go('home'));
+  $('navSkin').addEventListener('click', () => { renderSkins(); $('skinModal').hidden = false; $('skinList').querySelector('[aria-checked="true"]').focus(); });
+  $('skinDone').addEventListener('click', closeModals);
+  $('winHome').addEventListener('click', () => go('home'));
+  $('winAgain').addEventListener('click', () => {
+    const st = S();
+    if (st && st.mode === 'daily') go('career');
+    else startNormal(st ? st.diff : 'medium');
+  });
+  $('undoBtn').addEventListener('click', undo);
+  $('eraseBtn').addEventListener('click', erase);
+  $('notesBtn').addEventListener('click', toggleNotes);
+  $('hintBtn').addEventListener('click', hint);
+  $('pauseBtn').addEventListener('click', togglePause);
+  $('resumeBtn').addEventListener('click', togglePause);
+  for (const m of [$('skinModal'), $('winModal')]) m.addEventListener('click', e => { if (e.target === m) closeModals(); });
+
+  document.addEventListener('keydown', e => {
+    if (modalOpen()) { if (e.key === 'Escape') closeModals(); return; }
+    if (view !== 'play' || !S()) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+      return;
+    }
+    if (e.altKey) return;
+    const k = e.key;
+    if (/^[1-9]$/.test(k)) { e.preventDefault(); input(Number(k)); }
+    else if (k === 'Backspace' || k === 'Delete' || k === '0') { e.preventDefault(); erase(); }
+    else if (k.startsWith('Arrow')) { e.preventDefault(); move(k); }
+    else if (k === 'n' || k === 'N') toggleNotes();
+    else if (k === 'h' || k === 'H') hint();
+    else if (k === 'p' || k === 'P') togglePause();
+  });
+
+  // 計時：每秒累加並立即存檔，關掉頁面再回來時間也不會遺失
+  setInterval(() => {
+    const st = S();
+    if (view !== 'play' || !st || st.done || st.paused || document.hidden || modalOpen()) return;
+    st.elapsed++;
+    renderTimer();
+    persist();
+    renderSaved(false);
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S()) persist(); });
+  window.addEventListener('pagehide', () => { if (S()) persist(); });
+
+  // ---------- 啟動 ----------
+  function start(data) {
+    if (data && data.games) {
+      for (const m of ['normal', 'daily']) if (validState(data.games[m])) games[m] = data.games[m];
+      if (data.active) active = data.active;
+    }
+    applySkin(store.get(K.settings, {}).skin || 'auto');
+    show(location.hash.slice(1));
+    startWorker();
+    setTimeout(refillPool, 800);
+  }
+  window.claude?.hot?.snapshot?.(() => ({ games, active }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
