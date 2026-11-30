@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import math
 import random
+import tkinter as tk
 import tkinter.font as tkfont
 
 FAMILIES = {
     "ui": ("Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Arial"),
     "num": ("Bahnschrift", "Segoe UI", "Arial"),
     "sym": ("Segoe UI Emoji", "Segoe UI Symbol", "Arial"),
+    # 單色符號（↩ ⌫ ✎ ✦ ⏸ ▶）：Segoe UI Symbol 直接有這些字，
+    # 用 Emoji 字型會走字型替代，「⌫」一個字就要 3 ms 以上
+    "glyph": ("Segoe UI Symbol", "Segoe UI", "Arial"),
 }
+TILED = ("grid", "dots", "diag")  # 用平鋪圖片畫的背景花紋
 
 
 def mix(c1: str, c2: str, t: float) -> str:
@@ -46,6 +51,15 @@ class Painter:
         avail = set(tkfont.families(canvas))
         for key, names in FAMILIES.items():
             self._families[key] = next((n for n in names if n in avail), names[-1])
+        # 按鈕：只在共用標籤 "btn" 上綁一次事件，再用 tag → 按鈕資料 對照表分派。
+        # （以前每顆按鈕每次重畫都 tag_bind 一次，Tcl 指令與綁定會一直累積。）
+        self._btns: dict = {}
+        self._hot = None  # 滑鼠目前停在哪顆按鈕上
+        for seq, fn in (("<Enter>", self._on_enter), ("<Leave>", self._on_leave),
+                        ("<ButtonRelease-1>", self._on_release), ("<ButtonRelease-3>", self._on_alt_release)):
+            canvas.tag_bind("btn", seq, fn)
+        self._tiles: dict = {}  # (主題, 倍率) → 背景花紋的小圖塊
+        self._bg_images: dict = {}  # tags → 目前背景用的大圖（要留參考，否則圖會被回收）
 
     # ------------------------------------------------------------ 基本
     def font(self, size: float, weight: str = "normal", family: str = "ui"):
@@ -62,7 +76,22 @@ class Painter:
 
     def new_tag(self) -> str:
         self._n += 1
+        if len(self._btns) > 400:  # 保險：清掉已經不在畫布上的按鈕
+            self.prune()
         return f"w{self._n}"
+
+    def begin(self):
+        """每次整個重畫前呼叫：清掉舊按鈕的對照資料、還原游標。"""
+        self._hot = None
+        self.cv.configure(cursor="")
+        self.prune()
+
+    def prune(self):
+        cv = self.cv
+        for tag in [t for t in self._btns if not cv.find_withtag(t)]:
+            del self._btns[tag]
+        if self._hot not in self._btns:
+            self._hot = None
 
     def rrect(self, x1, y1, x2, y2, r, fill, outline="", width=1, tags="ui"):
         r = max(0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
@@ -109,9 +138,12 @@ class Painter:
 
     # ------------------------------------------------------------ 按鈕
     def button(self, x, y, w, h, text="", cmd=None, kind="secondary", r=None, size=15, weight="normal",
-               family="ui", enabled=True, under=None, content=None, selected=False, shadow=None):
+               family="ui", enabled=True, under=None, content=None, selected=False, shadow=None,
+               alt=None, layer=None):
         """畫一個圓角按鈕。kind：primary / secondary / ghost / chip / danger / card。
-        content(tag, x, y, w, h) 可以自己畫按鈕內容；整顆按鈕一起 hover、一起點擊。"""
+        content(tag, x, y, w, h, color) 可以自己畫按鈕內容；整顆按鈕一起 hover、一起點擊。
+        alt：右鍵或 Shift+點擊時執行的替代動作（例如數字鍵改寫筆記）。
+        layer：額外的標籤，讓畫面可以只刪掉、重畫某一層（局部重畫）。"""
         t = self.t
         tag = self.new_tag()
         r = h / 2 if r is None else r
@@ -132,19 +164,62 @@ class Painter:
         if not enabled:
             fill, hover, outline, color = (t["peer"], t["peer"], "", t["muted"])
             shadow = False
+        tags = ("ui", tag) if not layer else ("ui", layer, tag)
         if shadow:
-            self.shadow(x, y, x + w, y + h, r, 0.5 if kind != "card" else 1.0, tags=("ui", tag), base=under)
-        bg = self.rrect(x, y, x + w, y + h, r, fill, outline, 1.5 if selected else 1, tags=("ui", tag))
+            self.shadow(x, y, x + w, y + h, r, 0.5 if kind != "card" else 1.0, tags=tags, base=under)
+        bg = self.rrect(x, y, x + w, y + h, r, fill, outline, 1.5 if selected else 1, tags=tags)
         if content:
             content(tag, x, y, w, h, color)
         elif text:
-            self.text(x + w / 2, y + h / 2, text, size, color, weight, family, anchor="center", tags=("ui", tag))
-        if enabled and cmd:
-            cv = self.cv
-            cv.tag_bind(tag, "<Enter>", lambda e: (cv.itemconfigure(bg, fill=hover), cv.configure(cursor="hand2")))
-            cv.tag_bind(tag, "<Leave>", lambda e: (cv.itemconfigure(bg, fill=fill), cv.configure(cursor="")))
-            cv.tag_bind(tag, "<ButtonRelease-1>", lambda e: cmd())
+            self.text(x + w / 2, y + h / 2, text, size, color, weight, family, anchor="center", tags=tags)
+        if layer:  # content 回呼畫的東西也要加上圖層標籤
+            self.cv.addtag_withtag(layer, tag)
+        if enabled and (cmd or alt):
+            self._btns[tag] = (bg, fill, hover, cmd, alt)
+            self.cv.addtag_withtag("btn", tag)
         return tag
+
+    # ---- 共用的按鈕事件
+    def _current_button(self):
+        cur = self.cv.find_withtag("current")
+        if cur:
+            for tg in self.cv.gettags(cur[0]):
+                if tg in self._btns:
+                    return tg
+        return None
+
+    def _pointer_on(self, tag, e) -> bool:
+        """放開滑鼠時游標還在這顆按鈕上才算點擊（按下後拖出按鈕外放開＝取消）。"""
+        cv = self.cv
+        x, y = cv.canvasx(e.x), cv.canvasy(e.y)
+        return any(tag in cv.gettags(i) for i in cv.find_overlapping(x, y, x, y))
+
+    def _on_enter(self, e):
+        tag = self._current_button()
+        if tag:
+            self._hot = tag
+            self.cv.itemconfigure(self._btns[tag][0], fill=self._btns[tag][2])
+            self.cv.configure(cursor="hand2")
+
+    def _on_leave(self, e):
+        tag, self._hot = self._hot, None
+        if tag in self._btns:
+            self.cv.itemconfigure(self._btns[tag][0], fill=self._btns[tag][1])
+        self.cv.configure(cursor="")
+
+    def _on_release(self, e):
+        tag = self._current_button()
+        if not tag or not self._pointer_on(tag, e):
+            return
+        _, _, _, cmd, alt = self._btns[tag]
+        fn = alt if (e.state & 0x1) and alt else cmd  # Shift+點擊＝替代動作
+        if fn:
+            fn()
+
+    def _on_alt_release(self, e):
+        tag = self._current_button()
+        if tag and self._pointer_on(tag, e) and self._btns[tag][4]:
+            self._btns[tag][4]()
 
     def chip(self, x, y, text, fg=None, bg=None, size=12.5, pad=10, h=24):
         w = self.measure(text, size, "bold") + pad * 2
@@ -166,22 +241,15 @@ class Painter:
         t = theme or self.t
         self.rect(x0, y0, x0 + W, y0 + H, t["bg"], tags=tags)
         col, pat = t["pat"], t["pattern"]
-        if pat == "grid":
-            step = 28
-            for x in range(0, int(W) + 1, step):
-                self.line(x0 + x, y0, x0 + x, y0 + H, fill=col, tags=tags)
-            for y in range(0, int(H) + 1, step):
-                self.line(x0, y0 + y, x0 + W, y0 + y, fill=col, tags=tags)
-        elif pat == "dots":
-            step = 22
-            for x in range(step // 2, int(W), step):
-                for y in range(step // 2, int(H), step):
-                    self.oval(x0 + x - 1.4, y0 + y - 1.4, x0 + x + 1.4, y0 + y + 1.4, col, tags=tags)
-        elif pat == "diag":
-            step = 20
-            for s in range(-int(H), int(W), step):
-                self.line(x0 + max(s, 0), y0 + max(-s, 0), x0 + min(s + H, W), y0 + min(H, W - s),
-                          fill=col, width=1.4, tags=tags)
+        if pat in TILED:
+            # 規則花紋：先算一小塊圖，再讓 Tk 平鋪成整張圖，畫布上只有一個圖片物件。
+            # 以前「點點」有兩千多個圓形，每次整個重畫都要重繪它們（多花 30–50 ms）。
+            tile = self.tile(t)
+            w, h = math.ceil(W * self.k), math.ceil(H * self.k)
+            img = tk.PhotoImage(master=self.cv, width=w, height=h)
+            img.tk.call(img, "copy", tile, "-to", 0, 0, w, h)
+            self._bg_images[tags] = img
+            self.cv.create_image(x0 * self.k, y0 * self.k, image=img, anchor="nw", tags=tags)
         elif pat == "petals":
             rng = random.Random(7)
             for _ in range(int(W * H / 5200)):
@@ -196,3 +264,54 @@ class Painter:
                 for x in range(0, int(W) + 60, 60):
                     pts += [x0 + min(x, W), y0 + y + math.sin(x / 140 + phase) * amp]
                 self.line(*pts, fill=col, width=1.6, smooth=True, tags=tags)
+
+    def tile(self, t):
+        """回傳一塊可無縫平鋪的花紋圖（實際像素，含抗鋸齒），依主題與倍率快取。"""
+        key = (t["id"], t["pattern"], t["bg"], t["pat"], self.k)
+        if key in self._tiles:
+            return self._tiles[key]
+        step = {"grid": 28, "dots": 22, "diag": 20}[t["pattern"]]
+        n = max(4, round(step * self.k))
+        cov = tile_coverage(t["pattern"], n, self.k)
+        cols = {}
+        rows = []
+        for j in range(n):
+            row = []
+            for i in range(n):
+                c = round(cov[j][i] * 32)  # 32 階就夠細，也減少混色次數
+                if c not in cols:
+                    cols[c] = mix(t["bg"], t["pat"], c / 32)
+                row.append(cols[c])
+            rows.append("{" + " ".join(row) + "}")
+        img = tk.PhotoImage(master=self.cv, width=n, height=n)
+        img.put(" ".join(rows), to=(0, 0))
+        self._tiles[key] = img
+        return img
+
+
+def tile_coverage(pat: str, n: int, k: float) -> list:
+    """花紋在 n×n 像素圖塊裡每個像素的覆蓋率（0..1）。
+    grid：左、上邊各一條細線；dots：中央一個小圓點；diag：一條 45° 斜線。"""
+    if pat == "grid":
+        lw = max(1, round(k))
+        return [[1.0 if (i < lw or j < lw) else 0.0 for i in range(n)] for j in range(n)]
+    ss = 4  # 每個像素取 4×4 個樣本做抗鋸齒
+    offs = [(a + 0.5) / ss for a in range(ss)]
+    r2 = (1.4 * k) ** 2
+    half = 0.7 * k * math.sqrt(2)  # 斜線半寬換算成 x − y 方向的距離
+    out = []
+    for j in range(n):
+        row = []
+        for i in range(n):
+            hit = 0
+            for oy in offs:
+                for ox in offs:
+                    x, y = i + ox, j + oy
+                    if pat == "dots":
+                        hit += (x - n / 2) ** 2 + (y - n / 2) ** 2 <= r2
+                    else:
+                        d = (x - y) % n
+                        hit += min(d, n - d) <= half
+            row.append(hit / (ss * ss))
+        out.append(row)
+    return out

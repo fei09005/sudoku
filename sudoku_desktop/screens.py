@@ -68,6 +68,16 @@ class Screen:
     def back_button(self, x0, cmd):
         self.p.button(x0, 28, 96, 42, "← 首頁", cmd, size=14.5)
 
+    def keycap(self, x, y, label, tags="ui", anchor="w"):
+        """鍵盤快捷鍵的小鍵帽（例如 1、Enter、Tab），回傳寬度。y 是垂直中心。"""
+        p, t = self.p, self.t
+        w = max(20, p.measure(label, 11, "bold", "num") + 12)
+        if anchor == "e":
+            x -= w
+        p.rrect(x, y - 10, x + w, y + 10, 6, t["peer"], t["edge"], 1, tags=tags)
+        p.text(x + w / 2, y, label, 11, t["muted"], "bold", family="num", anchor="center", tags=tags)
+        return w
+
 
 # ====================================================================== 首頁
 class HomeScreen(Screen):
@@ -76,6 +86,7 @@ class HomeScreen(Screen):
 
     def render(self):
         a, p, t = self.app, self.p, self.t
+        p.begin()
         W, H = a.size
         CW = min(W - 80, 1120)
         x0 = (W - CW) / 2
@@ -112,7 +123,9 @@ class HomeScreen(Screen):
         lx = x0 + 28 + p.measure(day, 76, family="num") + 22
         p.text(lx, y1 + 30, f"{today.month} 月・星期{WEEK[today.weekday()]}", 14, t["muted"])
         p.text(lx, y1 + 52, "每日挑戰", 26, weight="bold")
-        p.chip(lx + p.measure("每日挑戰", 26, "bold") + 12, y1 + 60, DIFFS[diff]["label"])
+        cw_ = p.chip(lx + p.measure("每日挑戰", 26, "bold") + 12, y1 + 60, DIFFS[diff]["label"])
+        if not (a.games.get("daily") and a.games["daily"].date == key and a.games["daily"].done):
+            self.keycap(lx + p.measure("每日挑戰", 26, "bold") + 12 + cw_ + 8, y1 + 72, "Enter")
 
         g = a.games.get("daily")
         g = g if g and g.date == key else None
@@ -136,6 +149,7 @@ class HomeScreen(Screen):
         p.text(cx0 + 24, y1 + 22, "繼續上一局", 17, weight="bold")
         n = a.games.get("normal")
         if n and not n.done:
+            self.keycap(x0 + CW - 24, y1 + 33, "C", anchor="e")
             w = p.chip(cx0 + 24, y1 + 62, DIFFS[n.diff]["label"])
             p.text(cx0 + 24 + w + 12, y1 + 74, f"已填 {n.filled()}/81・{fmt_time(n.elapsed)}・錯誤 {n.mistakes}",
                    13.5, t["muted"], anchor="w")
@@ -154,14 +168,14 @@ class HomeScreen(Screen):
                12.5, t["muted"], anchor="ne")
         cw4 = (CW - 48) / 4
         for k, d in enumerate(DIFF_KEYS):
-            self.diff_card(x0 + k * (cw4 + 16), y2 + 30, cw4, 172, d)
+            self.diff_card(x0 + k * (cw4 + 16), y2 + 30, cw4, 172, d, str(k + 1))
 
         # ---- 紀錄入口與背景主題
         y3 = y2 + 30 + 172 + 22
         c = a.records.career()
         third = (CW - 32) / 3
         self.entry_card(x0, y3, third, "遊玩紀錄", f"共 {c['total']} 筆，可依難度、結果、類型篩選",
-                        lambda: a.show("records", tab="history"))
+                        lambda: a.show("records", tab="history"), "R")
         self.entry_card(x0 + third + 16, y3, third, "生涯總覽",
                         f"完成 {c['wins']} 局・零錯誤 {c['zero']} 次・最長連續 {c['longest']} 天",
                         lambda: a.show("records", tab="career"))
@@ -172,13 +186,15 @@ class HomeScreen(Screen):
         elif isinstance(self.overlay, tuple):
             self.render_confirm(self.overlay[1])
 
-    def diff_card(self, x, y, w, h, d):
+    def diff_card(self, x, y, w, h, d, hotkey=""):
         p, t = self.p, self.t
         best = self.app.records.best_time(d)
 
         def content(tag, x, y, w, h, color):
             tg = ("ui", tag)
             p.text(x + 20, y + 16, DIFFS[d]["label"], 24, weight="bold", tags=tg)
+            if hotkey:
+                self.keycap(x + w - 18, y + 32, hotkey, tags=tg, anchor="e")
             self.level_bars(x + 20, y + 58, d, tags=tg)
             p.text(x + 20, y + 76, DIFFS[d]["rule"], 13, t["muted"], width=w - 40, tags=tg)
             lo, hi = HOLES[d]
@@ -187,12 +203,14 @@ class HomeScreen(Screen):
 
         p.button(x, y, w, h, cmd=lambda: self.app.request_new(d), kind="card", r=20, content=content)
 
-    def entry_card(self, x, y, w, title, desc, cmd):
+    def entry_card(self, x, y, w, title, desc, cmd, hotkey=""):
         p, t = self.p, self.t
 
         def content(tag, x, y, w, h, color):
             tg = ("ui", tag)
             p.text(x + 24, y + 18, title, 18, weight="bold", tags=tg)
+            if hotkey:
+                self.keycap(x + 24 + p.measure(title, 18, "bold") + 10, y + 30, hotkey, tags=tg)
             p.text(x + 24, y + 50, desc, 13, t["muted"], width=w - 70, tags=tg)
             p.text(x + w - 24, y + 30, "→", 20, t["accent"], anchor="e", tags=tg)
 
@@ -205,6 +223,7 @@ class HomeScreen(Screen):
             tg = ("ui", tag)
             p.text(x + 24, y + 18, "🎨", 17, t["accent"], family="sym", tags=tg)
             p.text(x + 52, y + 18, "背景主題", 18, weight="bold", tags=tg)
+            self.keycap(x + 52 + p.measure("背景主題", 18, "bold") + 10, y + 30, "T", tags=tg)
             p.text(x + 24, y + 52, f"目前：{t['name']}", 13, t["muted"], tags=tg)
             dx = x + w - 24 - 6 * 22
             for k, th in enumerate(THEMES):
@@ -231,7 +250,8 @@ class HomeScreen(Screen):
         p.card(x, y, x + cw, y + chh, 26)
         p.text(x + 32, y + 28, "🎨", 20, t["accent"], family="sym")
         p.text(x + 66, y + 26, "背景主題", 24, weight="bold")
-        p.text(x + 32, y + 72, "點一下就會套用，下次開啟也會記住。深色主題的九宮格線會加亮。", 14, t["muted"])
+        p.text(x + 32, y + 72, "點一下就會套用，下次開啟也會記住。鍵盤：1–6 或方向鍵選擇，Enter／Esc 關閉。",
+               14, t["muted"], width=cw - 64)
         sw, sh = (cw - 64 - 32) / 3, 150
         for k, th in enumerate(THEMES):
             sx, sy = x + 32 + k % 3 * (sw + 16), y + 108 + k // 3 * (sh + 18)
@@ -239,6 +259,7 @@ class HomeScreen(Screen):
                      selected=th["id"] == t["id"],
                      content=lambda tag, bx, by, bw, bh, c, th=th: self.swatch(tag, bx, by, bw, bh, th))
         p.button(x + cw - 32 - 110, y + chh - 66, 110, 44, "完成", lambda: self.set_overlay(None), "primary", weight="bold", under=t["surface"])
+        p.text(x + 32, y + chh - 44, "深色主題（夜墨、石墨）的九宮格線與高亮會加亮。", 12.5, t["muted"], anchor="w")
 
     def swatch(self, tag, x, y, w, h, th):
         p = self.p
@@ -278,20 +299,121 @@ class HomeScreen(Screen):
                14, t["muted"], width=cw - 56)
         p.button(x + cw - 28 - 120, y + chh - 66, 120, 44, "開新局", lambda: a.start_normal(diff), "primary", weight="bold", under=t["surface"])
         p.button(x + cw - 28 - 120 - 12 - 96, y + chh - 66, 96, 44, "取消", lambda: self.set_overlay(None), under=t["surface"])
+        p.text(x + 28, y + chh - 44, "Enter 開新局・Esc 取消", 12, t["muted"], anchor="w")
 
     def on_key(self, e):
-        if e.keysym == "Escape" and self.overlay:
-            self.set_overlay(None)
+        """首頁鍵盤：1–4 選難度、Enter 每日挑戰、C 繼續上一局、R 紀錄、T 背景主題。"""
+        a, ks = self.app, e.keysym
+        if e.state & 0x4:  # Ctrl 組合鍵不處理
+            return
+        enter = ks in ("Return", "KP_Enter")
+        if self.overlay == "theme":
+            ids = [th["id"] for th in THEMES]
+            cur = ids.index(self.t["id"]) if self.t["id"] in ids else 0
+            step = {"Left": -1, "Right": 1, "Up": -3, "Down": 3}.get(ks)
+            if ks == "Escape" or enter:
+                self.set_overlay(None)
+            elif step:
+                a.set_theme(ids[(cur + step) % len(ids)])
+            elif len(ks) == 1 and ks in "123456"[:len(ids)]:
+                a.set_theme(ids[int(ks) - 1])
+            return
+        if isinstance(self.overlay, tuple):  # 開新局確認
+            if enter:
+                a.start_normal(self.overlay[1])
+            elif ks == "Escape":
+                self.set_overlay(None)
+            return
+        if len(ks) == 1 and ks in "1234":
+            a.request_new(DIFF_KEYS[int(ks) - 1])
+        elif ks.startswith("KP_") and ks[3:] in ("1", "2", "3", "4"):
+            a.request_new(DIFF_KEYS[int(ks[3:]) - 1])
+        elif enter:
+            d = a.games.get("daily")
+            if not (d and d.date == today_key() and d.done):
+                a.start_daily()
+        elif ks in ("c", "C"):
+            n = a.games.get("normal")
+            if n and not n.done:
+                a.resume_normal()
+        elif ks in ("t", "T"):
+            self.set_overlay("theme")
+        elif ks in ("r", "R"):
+            a.show("records")
 
 
 # ====================================================================== 遊戲
+CELLS = ("ui", "cells")  # 盤面格子層：只換選取格時單獨重畫
+SHIFT_DIGITS = {"exclam": 1, "at": 2, "numbersign": 3, "dollar": 4, "percent": 5,
+                "asciicircum": 6, "ampersand": 7, "asterisk": 8, "parenleft": 9}
+HELP_LINES = (  # 遊戲畫面右下角的簡短操作說明
+    "Shift+數字 寫筆記・Tab 下一個空格・0 清除",
+    "N 筆記模式・Ctrl+Z 上一步・Esc 暫停",
+    "右鍵或 Shift+點格子：切換筆記模式",
+    "右鍵點數字鍵：寫成筆記（不切換模式）",
+)
+
+
+def key_digit(e):
+    """把按鍵換成 (數字, 是否按著 Shift)；不是數字鍵就回傳 (None, False)。"""
+    ks = e.keysym
+    if ks in SHIFT_DIGITS:
+        return SHIFT_DIGITS[ks], True
+    shift = bool(e.state & 0x1)
+    if ks.startswith("KP_") and ks[3:].isdigit() and ks[3:] != "0":
+        return int(ks[3:]), shift
+    if len(ks) == 1 and ks in "123456789":
+        return int(ks), shift
+    if e.char and e.char in "123456789":
+        return int(e.char), shift
+    code = getattr(e, "keycode", 0)
+    if shift and 49 <= code <= 57:  # Windows：Shift+上排數字鍵的 keycode 仍是 '1'..'9'
+        return code - 48, True
+    return None, False
+
+
+def next_empty(values, start, step=1):
+    """從 start 往後（step=-1 往前）找下一個空格，繞一圈；沒有空格回傳 None。"""
+    for k in range(1, 82):
+        i = (start + step * k) % 81
+        if not values[i]:
+            return i
+    return None
+
+
 class GameScreen(Screen):
+    def __init__(self, app):
+        super().__init__(app)
+        self.geo = None
+        self.pad_geo = None
+        self.pad_sig = None
+        self.cell_items = None
+        self.note_items = {}
+        self.cells_sel_val = 0
+        self.hover = -1
+        cv = app.cv
+        k = app.k
+
+        def call(name, *args):
+            fn = getattr(app.screen, name, None)
+            return fn(*args) if fn else None
+
+        # app.py 只轉送左鍵與滾輪；右鍵、Shift+點擊與游標移動在這裡直接綁在畫布上
+        cv.bind("<Button-3>", lambda e: call("on_alt_click", e.x / k, e.y / k), add="+")
+        cv.bind("<Shift-Button-1>", lambda e: call("on_alt_click", e.x / k, e.y / k), add="+")
+        cv.bind("<Motion>", lambda e: call("on_motion", e.x / k, e.y / k), add="+")
+        cv.bind("<Leave>", lambda e: call("on_motion", -1, -1), add="+")
+
     def enter(self, **kw):
         self.win_info = None
         self.geo = None
+        self.pad_geo = None
+        self.cell_items = None
+        self.hover = -1
 
     def render(self):
         a, p, t = self.app, self.p, self.t
+        p.begin()
         g = a.game
         W, H = a.size
         PW, gap, by = 320, 32, 92
@@ -319,7 +441,7 @@ class GameScreen(Screen):
             p.text(px + PW - 108, 49, fmt_time(g.elapsed), 30, family="num", anchor="e", tags=("ui", "timer"))
         else:
             p.text(px + PW - 58, 49, fmt_time(g.elapsed), 30, family="num", anchor="e", tags=("ui", "timer"))
-            p.button(px + PW - 46, 26, 46, 46, "▶" if g.paused else "⏸", a.toggle_pause, family="sym", size=17)
+            p.button(px + PW - 46, 26, 46, 46, "▶" if g.paused else "⏸", a.toggle_pause, family="glyph", size=17)
 
         # ---- 盤面
         self.draw_board(x0, by, S)
@@ -331,6 +453,10 @@ class GameScreen(Screen):
 
         if self.win_info and not self.win_info.get("hidden"):
             self.draw_win()
+        elif self.hover >= 0:  # 整個重畫後補回游標所在格的外框
+            self.draw_hover()
+            if g.playable:
+                a.cv.configure(cursor="hand2")
 
     def draw_panel(self, px, by, PW, S):
         a, p, t, g = self.app, self.p, self.t, self.app.game
@@ -344,7 +470,7 @@ class GameScreen(Screen):
             p.card(sx, y, sx + tw, y + 72, 18)
             p.text(sx + 14, y + 12, lab, 12.5, t["muted"])
             p.text(sx + 14, y + 32, val, 23, col, family="num")
-        y += 72 + 16
+        y += 72 + 14
 
         bw = (PW - 24) / 4
         tools = [("↩", "上一步", a.undo, bool(g.undo) and g.playable, False),
@@ -353,33 +479,83 @@ class GameScreen(Screen):
                  ("✦", f"提示 {g.hints_left}", a.hint, g.playable and g.hints_left > 0, False)]
         for k, (glyph, lab, cmd, en, sel) in enumerate(tools):
             def content(tag, x, yy, w, h, color, glyph=glyph, lab=lab):
-                p.text(x + w / 2, yy + 27, glyph, 20, color, family="sym", anchor="center", tags=("ui", tag))
+                p.text(x + w / 2, yy + 27, glyph, 20, color, family="glyph", anchor="center", tags=("ui", tag))
                 p.text(x + w / 2, yy + 56, lab, 12.5, color, anchor="center", tags=("ui", tag))
             p.button(px + k * (bw + 8), y, bw, 76, cmd=cmd, r=18, enabled=en, selected=sel, content=content)
-        y += 76 + 16
+        y += 76 + 14
 
-        counts = g.digit_counts()
+        # 數字鍵高度：先扣掉下方說明文字至少要的空間
         nw = (PW - 16) / 3
-        nh = max(56, min(86, (by + S - y - 110 - 16) / 3))
+        nh = max(52, min(84, (by + S - y - 16 - 34 - 104) / 3))
+        self.pad_geo = (px, y, nw, nh, PW)
+        self.draw_pad()
+        y += 3 * nh + 16 + 34
+
+        # 題目分析與操作說明：依實際文字高度往下排，放不下的就省略，不會超出視窗
+        info = analysis(g)
+        limit = self.app.size[1] - 12
+        blocks = [(f"本題：挖空 {info['holes']} 格・中階技巧 {info['mid']} 次・高級技巧 {info['adv']} 次", t["ink"], 8),
+                  *[(line, t["muted"], 2 if n < 3 else 8) for n, line in enumerate(HELP_LINES)],
+                  (f"{DIFFS[g.diff]['label']}的分級依據：{DIFFS[g.diff]['rule']}", t["muted"], 0)]
+        for text, col, after in blocks:
+            item = p.text(px, y, text, 12 if col == t["muted"] else 12.5, col, width=PW)
+            bottom = self.app.cv.bbox(item)[3] / p.k
+            if bottom > limit:
+                self.app.cv.delete(item)
+                break
+            y = bottom + after
+
+    def pad_state(self):
+        """數字鍵外觀取決於這些狀態；沒變就不用重畫。"""
+        g = self.app.game
+        sel = g.selected
+        return (g.playable, g.notes_mode, sel >= 0 and g.is_given(sel), sel >= 0 and g.is_wrong(sel),
+                g.values[sel] if sel >= 0 else 0, g.notes[sel] if sel >= 0 else 0, tuple(g.digit_counts()))
+
+    def draw_pad(self):
+        """數字鍵與下方的狀態提示（圖層 "pad"，換選取格時單獨重畫）。"""
+        a, p, t, g = self.app, self.p, self.t, self.app.game
+        px, y, nw, nh, PW = self.pad_geo
+        self.pad_sig = self.pad_state()
+        counts = g.digit_counts()
+        sel = g.selected
+        cell_val = g.values[sel] if sel >= 0 else 0
+        cell_notes = g.notes[sel] if sel >= 0 else 0
+        given = sel >= 0 and g.is_given(sel)
+        # 這格能不能用數字鍵：題目數字不行；筆記模式下已填數字的格子也不行
+        editable = g.playable and sel >= 0 and not given
         for k in range(9):
             d = k + 1
             left = max(0, 9 - counts[d])
+            done = left == 0
+            en = editable and not done and not (g.notes_mode and cell_val)
+            on = editable and (cell_notes >> d & 1 if g.notes_mode else cell_val == d)
 
-            def content(tag, x, yy, w, h, color, d=d, left=left):
+            def content(tag, x, yy, w, h, color, d=d, left=left, done=done):
                 tg = ("ui", tag)
-                c = color if not g.notes_mode else t["muted"]
+                c = color if not g.notes_mode or on else t["muted"]
                 p.text(x + w / 2, yy + h / 2 - 7, str(d), nh * (0.32 if g.notes_mode else 0.42), c, family="num",
                        anchor="center", tags=tg)
-                p.text(x + w / 2, yy + h - 14, f"剩 {left}" if left else "完成", 11.5, t["muted"], anchor="center", tags=tg)
+                if done:
+                    p.text(x + w / 2, yy + h - 14, "✓ 完成", 11.5, t["hint"], "bold", anchor="center", tags=tg)
+                else:
+                    p.text(x + w / 2, yy + h - 14, f"剩 {left}", 11.5, t["muted"], anchor="center", tags=tg)
 
             p.button(px + k % 3 * (nw + 8), y + k // 3 * (nh + 8), nw, nh, cmd=lambda d=d: a.input(d), r=18,
-                     enabled=g.playable and left > 0, content=content, kind="secondary")
-        y += 3 * nh + 16 + 20
-        info = analysis(g)
-        p.text(px, y, f"本題：挖空 {info['holes']} 格・中階技巧 {info['mid']} 次・高級技巧 {info['adv']} 次",
-               12.5, t["ink"], width=PW)
-        p.text(px, y + 22, f"{DIFFS[g.diff]['label']}的分級依據：{DIFFS[g.diff]['rule']}", 12.5, t["muted"], width=PW)
-        p.text(px, y + 64, "方向鍵移動・1–9 填入・Delete 清除・N 筆記・Ctrl+Z 上一步・Esc 暫停", 12, t["muted"], width=PW)
+                     enabled=en, selected=bool(on) and en, content=content, kind="secondary",
+                     alt=lambda d=d: self.alt_input(d), layer="pad")
+        # 狀態提示：告訴玩家目前按數字鍵會發生什麼事
+        msg, col = "", t["muted"]
+        if g.playable:
+            if given:
+                msg = "這格是題目給的數字，不能修改；請選一個空格"
+            elif sel >= 0 and g.is_wrong(sel):
+                msg, col = "這格填錯了：按 Delete 清除，或直接改填其他數字", t["error"]
+            elif g.notes_mode:
+                msg, col = ("筆記模式：已填數字的格子不能寫筆記" if cell_val else
+                            "筆記模式：數字鍵會寫成小字候選數，再按一次擦掉"), t["accent"]
+        if msg:
+            p.text(px, y + 3 * nh + 16 + 10, msg, 12, col, width=PW, tags=("ui", "pad"))
 
     def saved_text(self):
         g = self.app.game
@@ -392,6 +568,11 @@ class GameScreen(Screen):
         cv.itemconfigure("pausetime", text=fmt_time(g.elapsed))
         cv.itemconfigure("saved", text=self.saved_text())
 
+    def cell_rect(self, i):
+        gx, gy, B, C, gp = self.geo
+        r, c = divmod(i, 9)
+        return gx + c // 3 * (B + gp) + c % 3 * C, gy + r // 3 * (B + gp) + r % 3 * C, C
+
     def draw_board(self, x0, y0, S):
         p, t, g = self.p, self.t, self.app.game
         p.shadow(x0, y0, x0 + S, y0 + S, 24, 1.1)
@@ -400,6 +581,7 @@ class GameScreen(Screen):
         B = (S - 2 * pad - 2 * gp) / 3
         C = B / 3
         self.geo = (x0 + pad, y0 + pad, B, C, gp)
+        self.cell_items = None  # 暫停時不畫格子，局部更新要退回整個重畫
         grid_w = 1.6 if t["dark"] else 1.2
         for b in range(9):
             bx, by = x0 + pad + b % 3 * (B + gp), y0 + pad + b // 3 * (B + gp)
@@ -410,42 +592,160 @@ class GameScreen(Screen):
             for k in (1, 2):
                 p.line(bx + k * C, by + 7, bx + k * C, by + B - 7, fill=t["grid"], width=grid_w)
                 p.line(bx + 7, by + k * C, bx + B - 7, by + k * C, fill=t["grid"], width=grid_w)
-        if g.paused:
+        if not g.paused:
+            self.draw_cells()
+
+    def cell_style(self, i, sel, sel_val, hinted):
+        """格子的高亮層次（由強到弱）：
+        選取格（標記色＋主色外框）＞填錯（淡紅）＞相同數字＞提示格（淡綠）＞同行／列／宮（淡底）。
+        回傳 (底色或 None, 是否選取格, 數字顏色或 None)。"""
+        t, g = self.t, self.app.game
+        v = g.values[i]
+        wrong = g.is_wrong(i)
+        if i == sel:
+            fill = t["mark"]
+        elif wrong:
+            fill = t["error_soft"]
+        elif sel_val and v == sel_val:
+            fill = t["same"]
+        elif i in hinted:
+            fill = t["hint_soft"]
+        elif sel >= 0 and g.is_peer(i, sel):
+            fill = t["peer"]
+        else:
+            fill = None
+        col = None
+        if v:
+            col = t["error"] if wrong else t["hint"] if i in hinted else t["ink"] if g.is_given(i) else t["accent"]
+            if i == sel and col == t["accent"]:
+                col = t.get("sel_ink", col)  # 選取格上自己填的數字：用對比更高的顏色
+        return fill, i == sel, col
+
+    def make_cell_rect(self, i, fill, is_sel):
+        x, y, C = self.cell_rect(i)
+        item = self.p.rrect(x + 3.5, y + 3.5, x + C - 3.5, y + C - 3.5, min(12, C * 0.24), fill,
+                            self.t["accent"] if is_sel else "", 2 if is_sel else 1, tags=CELLS)
+        if self.app.cv.find_withtag("celltext"):
+            self.app.cv.tag_lower(item, "celltext")  # 高亮底色要在數字下面
+        return item
+
+    def note_font(self, hit):
+        return self.p.font(self.geo[3] * 0.22, "bold" if hit else "normal", "num")
+
+    def draw_hits(self, sel_val):
+        """筆記裡和選取格相同的數字：小圓底＋粗體主色。"""
+        p, t, cv = self.p, self.t, self.app.cv
+        cv.delete("notehit")
+        if not sel_val:
             return
+        for i, notes in self.note_items.items():
+            if sel_val in notes:
+                x, y, C = self.cell_rect(i)
+                q = C / 3
+                nx = x + ((sel_val - 1) % 3 + 0.5) * q
+                ny = y + ((sel_val - 1) // 3 + 0.5) * q
+                rr = q * 0.42
+                o = p.oval(nx - rr, ny - rr, nx + rr, ny + rr, t["same"], tags=("ui", "cells", "notehit"))
+                cv.tag_lower(o, notes[sel_val])
+
+    def draw_cells(self):
+        """畫全部格子，並記下每格的物件；之後換選取格只改顏色（見 update_cells）。"""
+        p, t, g = self.p, self.t, self.app.game
+        C = self.geo[3]
         sel = g.selected
         sel_val = g.values[sel] if sel >= 0 else 0
         hinted = set(g.hinted)
+        rects, texts = {}, {}
+        self.note_items = {}
+        styles = [self.cell_style(i, sel, sel_val, hinted) for i in range(81)]
+        for i, (fill, is_sel, _) in enumerate(styles):  # 先畫全部底色，再畫數字
+            rects[i] = (self.make_cell_rect(i, fill, is_sel) if fill else None, fill, is_sel)
         for i in range(81):
-            r, c = divmod(i, 9)
-            x = x0 + pad + c // 3 * (B + gp) + c % 3 * C
-            y = y0 + pad + r // 3 * (B + gp) + r % 3 * C
+            x, y, _ = self.cell_rect(i)
             v = g.values[i]
-            wrong = g.is_wrong(i)
-            if i == sel:
-                fill = t["mark"]
-            elif wrong:
-                fill = t["error_soft"]
-            elif sel_val and v == sel_val:
-                fill = t["same"]
-            elif i in hinted:
-                fill = t["hint_soft"]
-            elif sel >= 0 and g.is_peer(i, sel):
-                fill = t["peer"]
-            else:
-                fill = None
-            if fill:
-                p.rrect(x + 3.5, y + 3.5, x + C - 3.5, y + C - 3.5, min(12, C * 0.24), fill)
+            col = styles[i][2]
             if v:
-                col = t["error"] if wrong else t["hint"] if i in hinted else t["ink"] if g.is_given(i) else t["accent"]
-                p.text(x + C / 2, y + C / 2 + 1, str(v), C * 0.5, col, "bold" if g.is_given(i) else "normal",
-                       family="num", anchor="center")
+                texts[i] = (p.text(x + C / 2, y + C / 2 + 1, str(v), C * 0.5, col,
+                                   "bold" if g.is_given(i) else "normal", family="num", anchor="center",
+                                   tags=("ui", "cells", "celltext")), col)
             elif g.notes[i]:
+                q = C / 3
+                notes = {}
                 for d in range(1, 10):
                     if g.notes[i] >> d & 1:
-                        nx = x + ((d - 1) % 3 + 0.5) * C / 3
-                        ny = y + ((d - 1) // 3 + 0.5) * C / 3
-                        p.text(nx, ny, str(d), C * 0.22, t["accent"] if d == sel_val else t["muted"],
-                               "bold" if d == sel_val else "normal", family="num", anchor="center")
+                        nx = x + ((d - 1) % 3 + 0.5) * q
+                        ny = y + ((d - 1) // 3 + 0.5) * q
+                        hit = d == sel_val
+                        notes[d] = p.text(nx, ny, str(d), C * 0.22, t["accent"] if hit else t["muted"],
+                                          "bold" if hit else "normal", family="num", anchor="center",
+                                          tags=("ui", "cells", "celltext"))
+                self.note_items[i] = notes
+        self.cell_items = {"rects": rects, "texts": texts}
+        self.cells_sel_val = sel_val
+        self.draw_hits(sel_val)
+
+    def update_cells(self):
+        """選取格改變時：只改有變的高亮底色與數字顏色，不重建整個盤面。"""
+        t, g, cv, k = self.t, self.app.game, self.app.cv, self.p.k
+        sel = g.selected
+        sel_val = g.values[sel] if sel >= 0 else 0
+        hinted = set(g.hinted)
+        rects, texts = self.cell_items["rects"], self.cell_items["texts"]
+        for i in range(81):
+            fill, is_sel, col = self.cell_style(i, sel, sel_val, hinted)
+            item, old_fill, old_sel = rects[i]
+            if (fill, is_sel) != (old_fill, old_sel):
+                if item and fill:
+                    cv.itemconfigure(item, fill=fill, outline=t["accent"] if is_sel else "",
+                                     width=2 * k if is_sel else 0)
+                elif item:
+                    cv.delete(item)
+                    item = None
+                else:
+                    item = self.make_cell_rect(i, fill, is_sel)
+                rects[i] = (item, fill, is_sel)
+            if i in texts and texts[i][1] != col:
+                cv.itemconfigure(texts[i][0], fill=col)
+                texts[i] = (texts[i][0], col)
+        old = self.cells_sel_val
+        if old != sel_val:
+            for notes in self.note_items.values():
+                if old in notes:
+                    cv.itemconfigure(notes[old], fill=t["muted"], font=self.note_font(False))
+                if sel_val in notes:
+                    cv.itemconfigure(notes[sel_val], fill=t["accent"], font=self.note_font(True))
+            self.cells_sel_val = sel_val
+            self.draw_hits(sel_val)
+
+    def draw_hover(self):
+        """游標停在格子上：細外框提示（只畫外框，不蓋住數字）。"""
+        cv = self.app.cv
+        cv.delete("hover")
+        g = self.app.game
+        i = self.hover
+        if i < 0 or not self.geo or not g or not g.playable or i == g.selected or self.blocked():
+            return
+        x, y, C = self.cell_rect(i)
+        self.p.rrect(x + 3.5, y + 3.5, x + C - 3.5, y + C - 3.5, min(12, C * 0.24), "",
+                     mix(self.t["accent"], self.t["surface"], 0.45), 1.5, tags=("ui", "hover"))
+
+    def refresh_selection(self):
+        """只換選取格時的局部更新（方向鍵連按更順）：
+        盤面只改顏色；數字鍵狀態沒變就完全不動，有變才重畫數字鍵層。"""
+        g = self.app.game
+        if not self.geo or not self.pad_geo or g.paused or not self.cell_items:
+            self.app.redraw()
+            return
+        self.update_cells()
+        if self.pad_state() != self.pad_sig:
+            self.app.cv.delete("pad")
+            self.p.prune()
+            self.draw_pad()
+        self.draw_hover()
+
+    def blocked(self):
+        """有東西蓋在盤面上（勝利畫面）時，不接受盤面的滑鼠操作。"""
+        return bool(self.win_info and not self.win_info.get("hidden"))
 
     def draw_pause(self, x0, y0, S):
         p, t, g = self.p, self.t, self.app.game
@@ -490,8 +790,11 @@ class GameScreen(Screen):
                 row_w = 0
             chips.append((label, w, level, rows - 1, row_w))
             row_w += w + 6
+        # 視窗太矮時壓縮彩帶區，卡片一定完整放得下
         band = 128
-        chh = band + 28 + 80 + 44 + 78 + 34 + rows * 32 + 30 + 28 + 48 + 30
+        body = 28 + 80 + 44 + 78 + 34 + rows * 32 + 30 + 28 + 48 + 30
+        band = max(96, min(band, H - 32 - body))
+        chh = band + body
         x = (W - cw) / 2
         y = max(16, (H - chh) / 2)
 
@@ -503,13 +806,13 @@ class GameScreen(Screen):
             cx, cy, s = rng.uniform(x + cw * 0.5, x + cw - 18), rng.uniform(y + 14, y + band - 14), rng.uniform(4, 9)
             col = rng.choice([t["mark"], t["accent_ink"], t["hint_soft"], mix(t["accent"], t["accent_ink"], 0.45)])
             p.rrect(cx, cy, cx + s, cy + s * rng.uniform(0.5, 1), 2, col)
-        p.text(x + 32, y + 26, "完成！", 34, t["accent_ink"], "bold")
+        p.text(x + 32, y + 26 * band / 128, "完成！", 34, t["accent_ink"], "bold")
         if g.mode == "daily":
             d = dt.date.fromisoformat(g.date)
             sub = f"★ 本日題目・{d.month}月{d.day}日・{DIFFS[g.diff]['label']}"
         else:
             sub = f"自由對局・{DIFFS[g.diff]['label']}"
-        p.text(x + 32, y + 82, sub, 15, mix(t["accent_ink"], t["accent"], 0.15))
+        p.text(x + 32, y + band - 46, sub, 15, mix(t["accent_ink"], t["accent"], 0.15))
 
         yy = y + band + 28
         p.text(x + 32, yy, "用時", 13, t["muted"])
@@ -547,12 +850,13 @@ class GameScreen(Screen):
         else:
             p.button(right - 136, byy, 136, 48, "再來一局", lambda: a.start_normal(g.diff), "primary", weight="bold", under=t["surface"])
         p.button(right - 136 - 12 - 112, byy, 112, 48, "回首頁", a.go_home, size=14, under=t["surface"])
+        p.text(x + 32, byy - 22, "Esc 檢視盤面", 11.5, t["muted"])
 
-    # ---- 輸入
-    def on_click(self, x, y):
-        g = self.app.game
-        if not self.geo or not g.playable:
-            return
+    # ---- 滑鼠
+    def cell_at(self, x, y):
+        """設計像素座標 → 格子編號；不在格子上（含宮與宮的間隙）回傳 -1。"""
+        if not self.geo:
+            return -1
         gx, gy, B, C, gp = self.geo
 
         def idx(v):
@@ -565,9 +869,66 @@ class GameScreen(Screen):
             return b * 3 + min(2, int(within // C))
 
         c, r = idx(x - gx), idx(y - gy)
-        if c is not None and r is not None:
-            g.select(r * 9 + c)
-            self.app.redraw()
+        return -1 if c is None or r is None else r * 9 + c
+
+    def on_click(self, x, y):
+        g = self.app.game
+        if not g.playable or self.blocked():
+            return
+        i = self.cell_at(x, y)
+        if i >= 0 and i != g.selected:  # 點已選取的格子：什麼都不變，不閃動
+            g.select(i)
+            self.refresh_selection()
+
+    def on_alt_click(self, x, y):
+        """右鍵或 Shift+點擊格子：選取那一格並切換筆記模式。"""
+        g = self.app.game
+        if not g or not g.playable or self.blocked():
+            return
+        i = self.cell_at(x, y)
+        if i >= 0:
+            g.select(i)
+            self.app.toggle_notes()
+
+    def on_motion(self, x, y):
+        i = self.cell_at(x, y) if x >= 0 else -1
+        if i != self.hover:
+            self.hover = i
+            self.draw_hover()
+            g = self.app.game
+            if i >= 0 and g and g.playable and not self.blocked():
+                self.app.cv.configure(cursor="hand2")
+            elif not self.p._hot:
+                self.app.cv.configure(cursor="")
+
+    def alt_input(self, d):
+        """用「另一種模式」輸入：一般模式下寫筆記，筆記模式下直接填數字。"""
+        a, g = self.app, self.app.game
+        if not g.playable:
+            return
+        if not g.notes_mode:
+            g.notes_mode = True
+            changed = g.input(d)
+            g.notes_mode = False
+            if changed and hasattr(a, "save_game"):
+                a.save_game()
+            a.redraw()
+        else:
+            g.notes_mode = False
+            try:
+                a.input(d)
+            finally:
+                g.notes_mode = True
+            if hasattr(a, "save_game"):
+                a.save_game()
+            a.redraw()
+
+    # ---- 鍵盤
+    def jump(self, i):
+        g = self.app.game
+        if i is not None and g.playable and i != g.selected:
+            g.select(i)
+            self.refresh_selection()
 
     def on_key(self, e):
         a = self.app
@@ -580,19 +941,33 @@ class GameScreen(Screen):
             return
         if ks == "Escape":
             a.toggle_pause()
-        elif ctrl and ks.lower() == "z":
-            a.undo()
-        elif ks in ("Up", "Down", "Left", "Right"):
+            return
+        if ctrl:
+            if ks.lower() == "z":
+                a.undo()
+            return
+        if ks in ("Up", "Down", "Left", "Right"):
             if g.playable:
                 g.move(*{"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}[ks])
-                a.redraw()
-        elif e.char and e.char in "123456789" and not ctrl:
-            a.input(int(e.char))
-        elif ks.startswith("KP_") and ks[3:].isdigit() and ks[3:] != "0":
-            a.input(int(ks[3:]))
-        elif ks in ("Delete", "BackSpace", "KP_Delete"):
+                self.refresh_selection()
+            return
+        if ks in ("Tab", "ISO_Left_Tab"):  # Tab／Shift+Tab：下一個／上一個空格
+            back = ks == "ISO_Left_Tab" or bool(e.state & 0x1)
+            self.jump(next_empty(g.values, max(0, g.selected), -1 if back else 1))
+            return "break"
+        if ks in ("Home", "End"):  # 跳到這一列的第一格／最後一格
+            r = max(0, g.selected) // 9
+            self.jump(r * 9 + (0 if ks == "Home" else 8))
+            return
+        d, shift = key_digit(e)
+        if d:
+            if shift:
+                self.alt_input(d)
+            else:
+                a.input(d)
+        elif ks in ("Delete", "BackSpace", "KP_Delete", "0", "KP_0", "KP_Insert"):
             a.erase()
-        elif ks in ("n", "N") and not ctrl:
+        elif ks in ("n", "N"):
             a.toggle_notes()
 
 
@@ -611,12 +986,15 @@ class RecordsScreen(Screen):
 
     def render(self):
         a, p, t = self.app, self.p, self.t
+        p.begin()
         W, H = a.size
         CW = min(W - 80, 1120)
         x0 = (W - CW) / 2
         self.back_button(x0, lambda: a.show("home"))
         p.text(x0 + 112, 49, "紀錄", 24, weight="bold", anchor="w")
         sx = x0 + CW - 252
+        self.keycap(sx - 12 - p.measure("切換", 12.5), 49, "Tab", anchor="e")
+        p.text(sx - 10, 49, "切換", 12.5, t["muted"], anchor="e")
         p.rrect(sx, 26, sx + 252, 72, 23, t["peer"], t["edge"])
         for k, (tab, lab) in enumerate((("history", "遊玩紀錄"), ("career", "生涯總覽"))):
             on = self.tab == tab
@@ -725,12 +1103,22 @@ class RecordsScreen(Screen):
             self.app.redraw()
 
     def on_key(self, e):
-        if e.keysym == "Escape":
+        """紀錄頁鍵盤：Tab／←→ 切換分頁、↑↓ PageUp/PageDown 捲動、Home/End 到頂／底、Esc 回首頁。"""
+        ks = e.keysym
+        if ks == "Escape":
             self.app.show("home")
-        elif e.keysym in ("Down", "Next"):
+        elif ks in ("Tab", "ISO_Left_Tab", "Left", "Right"):
+            self.set_tab("career" if self.tab == "history" else "history")
+            return "break"
+        elif ks in ("Down", "Next"):
             self.on_wheel(-1)
-        elif e.keysym in ("Up", "Prior"):
+        elif ks in ("Up", "Prior"):
             self.on_wheel(1)
+        elif ks in ("Home", "End") and self.tab == "history":
+            new = 0 if ks == "Home" else max(0, getattr(self, "total_rows", 0) - getattr(self, "visible", 1))
+            if new != self.offset:
+                self.offset = new
+                self.app.redraw()
 
     # ---- 生涯總覽
     def render_career(self, x0, CW, W, H):
