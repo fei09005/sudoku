@@ -198,6 +198,11 @@ class Records:
             return
         try:
             path = path_of("history")
+            quarantined = not path.exists()
+            if quarantined:
+                # 新版 Store 讀到損毀的正式檔時，會先把它移到 history.corrupt；
+                # 把它「搬」成帶時間的備份：下次損毀不會覆蓋它，之後啟動也不會重複回報
+                path = path.with_suffix(".corrupt")
             if not path.exists() or path.stat().st_size == 0:
                 return
             stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -206,7 +211,7 @@ class Records:
             while dst.exists():
                 dst = path.with_name(f"history.corrupt-{stamp}-{n}.json")
                 n += 1
-            shutil.copyfile(path, dst)
+            (shutil.move if quarantined else shutil.copyfile)(path, dst)
             self.load_report.update(corrupt=True, backup=str(dst))
         except OSError:
             pass

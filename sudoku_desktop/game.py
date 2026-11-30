@@ -295,12 +295,13 @@ class Game:
         if self.playable:
             self.notes_mode = not self.notes_mode
 
-    def input(self, d: int) -> str | None:
-        """填入數字。回傳 'note'、'ok'、'wrong'、'win' 或 None（無效操作）。"""
+    def input(self, d: int, as_note: bool | None = None) -> str | None:
+        """填入數字。回傳 'note'、'ok'、'wrong'、'win' 或 None（無效操作）。
+        as_note：None 依目前的筆記模式；True／False 強制寫筆記或填數字，不改變筆記模式。"""
         i = self.selected
         if not self.playable or i < 0 or self.is_given(i):
             return None
-        if self.notes_mode:
+        if self.notes_mode if as_note is None else as_note:
             if self.values[i]:
                 return None
             self._snapshot()

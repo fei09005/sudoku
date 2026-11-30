@@ -7,7 +7,7 @@ import random
 from bank import BANK
 from engine import DIFF_KEYS, DIFFS, TECH, TECHS, clue_count, from_str
 from game import HINT_LIMIT
-from puzzles import DAILY_DIFF, today_key
+from daily import DAILY_DIFF, today_key
 from themes import THEMES
 from ui import fmt_long, fmt_time, mix
 
@@ -906,22 +906,7 @@ class GameScreen(Screen):
         a, g = self.app, self.app.game
         if not g.playable:
             return
-        if not g.notes_mode:
-            g.notes_mode = True
-            changed = g.input(d)
-            g.notes_mode = False
-            if changed and hasattr(a, "save_game"):
-                a.save_game()
-            a.redraw()
-        else:
-            g.notes_mode = False
-            try:
-                a.input(d)
-            finally:
-                g.notes_mode = True
-            if hasattr(a, "save_game"):
-                a.save_game()
-            a.redraw()
+        a.input(d, as_note=not g.notes_mode)  # 存檔、勝利判定與重畫都由 app.input 處理
 
     # ---- 鍵盤
     def jump(self, i):

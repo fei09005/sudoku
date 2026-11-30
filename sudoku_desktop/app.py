@@ -6,7 +6,8 @@ import tkinter as tk
 
 from engine import DIFFS
 from game import SAVE_VERSION, Game
-from puzzles import Supply, daily_puzzle, today_key
+from daily import daily_puzzle, today_key
+from puzzles import Supply
 from records import Records
 from screens import GameScreen, HomeScreen, RecordsScreen, analysis
 from storage import DATA_DIR, RESOURCE_DIR, Store
@@ -231,10 +232,11 @@ class App:
             self.save_game()
         self.redraw()
 
-    def input(self, d):
+    def input(self, d, as_note=None):
+        """填入數字；as_note=True／False 可不切換筆記模式直接寫筆記或填數字。"""
         self._before()
         g = self.game
-        result = g.input(d)
+        result = g.input(d, as_note)
         if result == "win":
             self.on_win()
         self._after(result is not None)

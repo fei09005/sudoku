@@ -10,3 +10,6 @@ sudoku_desktop/data/
 sudoku_desktop/build/
 sudoku_desktop/dist/
 *.spec
+
+# Claude Code 工作資料夾（子代理的 worktree）
+.claude/
